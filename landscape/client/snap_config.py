@@ -20,6 +20,7 @@ def _write_snap_common_file(relative_path: str, content: str, mode: int) -> str:
 def update_ssl_cert(cert: str, filename: str = "ssl-public-key.crt") -> str:
     return _write_snap_common_file(f"etc/ssl/certs/{filename}", cert, 0o644)
 
+
 def update_ssl_client_cert(cert: str) -> str:
     return _write_snap_common_file("etc/ssl/certs/ssl-client-cert.crt", cert, 0o644)
 
