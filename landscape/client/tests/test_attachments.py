@@ -152,7 +152,7 @@ class SaveAttachmentsTest(TestCase):
                 "/path/to/ca.crt",
             )
 
-        deferred.addBoth(check)
+        deferred.addCallback(check)
         return deferred
 
     def test_save_attachment_inline(self):
