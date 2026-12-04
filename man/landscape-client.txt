@@ -27,9 +27,13 @@ OPTIONS
   -u URL, --url=URL          The server URL to connect to.
   --ping-url=PING_URL        The URL to perform lightweight exchange initiation
                              with.
-  -k SSL_PUBLIC_KEY, --ssl-public-key=SSL_PUBLIC_KEY    The public SSL key is 
-                             a CA Certificate to verify the server. Only 
-                             used if the given server URL is https.
+  --ssl-ca=SSL_CA            The CA certificate used to verify the server. Only
+                             used if the given server URL is https. Takes
+                             precedence over --ssl-public-key.
+  -k SSL_PUBLIC_KEY, --ssl-public-key=SSL_PUBLIC_KEY    Deprecated: use
+                             --ssl-ca instead. The CA certificate used to
+                             verify the server. Only used if the given server
+                             URL is https.
   --ssl-client-cert=SSL_CLIENT_CERT    A PEM client certificate for mutual
                              TLS. Requires --ssl-client-private-key. Only
                              sent over https when the server requests it.
