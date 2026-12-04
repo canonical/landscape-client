@@ -105,23 +105,27 @@ manpages:
 	LC_ALL=C ${TXT2MAN} -P Landscape -s 1 -t landscape-config < man/landscape-config.txt > man/landscape-config.1
 	LC_ALL=C ${TXT2MAN} -P Landscape -s 1 -t landscape-sysinfo < man/landscape-sysinfo.txt > man/landscape-sysinfo.1
 
-# Config file used by `make run`. Edit it to point at your Landscape Server.
-CLIENT_CONF ?= landscape-client.conf
-
-# Matches the data_path and log_dir in landscape-client.conf.
-DATA_DIR ?= /tmp/landscape
+MESSAGE_DIR = /tmp/landscape-runclient
 
 .PHONY: freshdata
 freshdata:
-	-sudo rm -rf $(DATA_DIR)
+	-sudo rm -rf $(MESSAGE_DIR)
 
 .PHONY: run
-run:
-	-sudo ./scripts/landscape-client -c $(CLIENT_CONF)
+run: freshdata
+	-sudo ./scripts/landscape-config \
+		-a onward -t "John's PC" \
+		-u http://localhost:8080/message-system \
+		-d $(MESSAGE_DIR) \
+		-l $(MESSAGE_DIR) \
+		--urgent-exchange-interval=10 \
+		--log-level=debug \
+		--ping-url=http://localhost:8081/ping \
+		--silent
 
 .PHONY: logs
 logs:
-	-tail -f $(DATA_DIR)/*.log
+	-tail -f $(MESSAGE_DIR)/*.log
 
 .PHONY: freshrun
 freshrun: freshdata run
