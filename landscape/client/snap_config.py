@@ -17,8 +17,8 @@ def _write_snap_common_file(relative_path: str, content: str, mode: int) -> str:
     return path
 
 
-def update_ssl_cert(cert: str) -> str:
-    return _write_snap_common_file("etc/ssl/certs/ssl-public-key.crt", cert, 0o644)
+def update_ssl_cert(cert: str, filename: str = "ssl-public-key.crt") -> str:
+    return _write_snap_common_file(f"etc/ssl/certs/{filename}", cert, 0o644)
 
 
 def update_ssl_client_cert(cert: str) -> str:
@@ -31,6 +31,10 @@ def update_ssl_client_private_key(key: str) -> str:
         key,
         0o600,
     )
+
+
+def update_ssl_ca_cert(cert: str) -> str:
+    return update_ssl_cert(cert, "ssl-ca.crt")
 
 
 # Each entry maps a snap config key to a landscape config key,
