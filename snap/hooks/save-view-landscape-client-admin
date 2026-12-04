@@ -28,6 +28,8 @@ config.load([])
 raw = _snapctl("get", "--view", ":landscape-client-admin", "-d")
 values = json.loads(raw) if raw else {}
 
+# TODO: add ("ssl-ca", "ssl_ca", update_ssl_ca_cert) here once the store-side
+# confdb schema defines ssl-ca; the plain configure hook handles it until then.
 for confdb_key, landscape_key, mapping_fn in CONFIG_ENTRIES:
     value = values.get(confdb_key)
     if not value:
