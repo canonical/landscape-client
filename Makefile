@@ -1,6 +1,8 @@
 PYDOCTOR ?= pydoctor
 TXT2MAN ?= txt2man
 PYTHON ?= python3
+UV ?= uv
+UV_PYTHON ?= /usr/bin/$(PYTHON)
 SNAPCRAFT = SNAPCRAFT_BUILD_INFO=1 snapcraft
 SNAP_BASE ?= core26
 TRIAL ?= -m landscape.lib.run_tests
@@ -26,6 +28,23 @@ depends-dev: depends
 .PHONY: depends-ci
 depends-ci: depends
 	sudo apt-get -y install landscape-common python3-pytest
+
+# The virtualenv needs the system site packages so that modules packaged by
+# Ubuntu (python3-apt, python3-dbus, python3-netifaces) are importable by the
+# test suite.
+.PHONY: venv
+venv:  ## Create the uv virtualenv for development
+	$(UV) venv --allow-existing --system-site-packages \
+		--python $(UV_PYTHON) --no-managed-python
+
+.PHONY: sync
+sync: venv  ## Install development dependencies with uv
+	$(UV) sync
+
+.PHONY: test
+test: sync  ## Run the test suite through uv
+	PYTHONPATH=$(PYTHONPATH):$(CURDIR) LC_ALL=C \
+		$(UV) run $(PYTHON) $(TRIAL) --unclean-warnings $(TRIAL_ARGS) landscape
 
 all: build
 
@@ -86,23 +105,28 @@ manpages:
 	LC_ALL=C ${TXT2MAN} -P Landscape -s 1 -t landscape-config < man/landscape-config.txt > man/landscape-config.1
 	LC_ALL=C ${TXT2MAN} -P Landscape -s 1 -t landscape-sysinfo < man/landscape-sysinfo.txt > man/landscape-sysinfo.1
 
-MESSAGE_DIR = `pwd`/runclient-messages
-LOG_FILE = `pwd`/runclient.log
+MESSAGE_DIR = /tmp/landscape-runclient
+LOG_FILE = /tmp/landscape-runclient/runclient.log
+CLIENT_CONF = /tmp/landscape-runclient/client.conf
 
 .PHONY: freshdata
 freshdata:
 	-sudo rm -rf $(MESSAGE_DIR)
 	-sudo mkdir $(MESSAGE_DIR)
 
+.PHONY: runconf
+runconf:
+	sudo mkdir -p $(MESSAGE_DIR)
+	sudo chmod 777 $(MESSAGE_DIR)
+	printf '[client]\nurl = https://10.1.77.14:8089/message-system\nping_url = http://10.1.77.14:8081/ping\naccount_name = onward\ncomputer_title = John'"'"'s PC\nregistration_key = foo\ndata_path = %s\nurgent_exchange_interval = 10\nlog_level = debug\nlog_dir = %s\nssl_public_key = /tmp/ls-mtls/ca.pem\nssl_client_cert = /tmp/ls-mtls/client.pem\nssl_client_private_key = /tmp/ls-mtls/client.key\n' $(MESSAGE_DIR) $(MESSAGE_DIR) > $(CLIENT_CONF)
+
 .PHONY: run
-run:
-	-sudo ./landscape-client \
-		-a onward -t "John's PC" \
-		-u http://localhost:8080/message-system \
-		-d $(MESSAGE_DIR) \
-		--urgent-exchange-interval=10 \
-		--log-level=debug \
-		--ping-url=http://localhost:8081/ping \
+run: runconf
+	-sudo ./scripts/landscape-client -c $(CLIENT_CONF)
+
+.PHONY: logs
+logs:
+	-tail -f $(MESSAGE_DIR)/*.log
 
 .PHONY: freshrun
 freshrun: freshdata run
