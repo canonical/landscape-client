@@ -161,7 +161,7 @@ class PingerTest(LandscapeTest):
 
     def test_start_uses_configured_ssl_ca(self):
         """
-        L{Pinger.start} should create the ping client with the CA
+        ``Pinger.start`` should create the ping client with the CA
         certificate from the configuration.
         """
         self.config.ssl_ca = "/path/to/ca.crt"

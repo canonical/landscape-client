@@ -155,7 +155,7 @@ class Configuration(BaseConfiguration):
     def get_ssl_ca(self):
         """Return the configured CA certificate path used to verify the server.
 
-        C{ssl_ca} takes precedence over the deprecated C{ssl_public_key}.
+        ``ssl_ca`` takes precedence over the deprecated ``ssl_public_key``.
         """
         return self.ssl_ca or self.ssl_public_key
 
