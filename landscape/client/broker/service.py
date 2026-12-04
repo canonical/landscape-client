@@ -57,7 +57,7 @@ class BrokerService(LandscapeService):
         self.transport = self.transport_factory(
             self.reactor,
             config.url,
-            config.ssl_public_key,
+            config.get_ssl_ca(),
             http_client=config.http_client,
             ssl_client_cert=config.ssl_client_cert,
             ssl_client_private_key=config.ssl_client_private_key,

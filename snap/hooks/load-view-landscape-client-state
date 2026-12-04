@@ -24,6 +24,8 @@ config = Configuration()
 config.load([])
 
 settings = []
+# TODO: add ("ssl-ca", "ssl_ca", ...) here once the store-side confdb schema
+# defines ssl-ca; see snap/hooks/configure for the non-confdb handling.
 for confdb_key, landscape_key, _ in CONFIG_ENTRIES:
     value = getattr(config, landscape_key, None)
     if value in (None, ""):
