@@ -547,7 +547,8 @@ class LandscapeSetupScript:
             if invalid_tags:
                 raise ConfigurationError(
                     "Invalid tags: {}. "
-                    "Tags may contain letters, digits, '_' and '-'.".format(
+                    "Tags may contain letters, digits, '_' and '-' "
+                    "(not as the first character).".format(
                         ", ".join(invalid_tags),
                     ),
                 )
@@ -1112,7 +1113,7 @@ def main(args, print=print):  # noqa: C901
         identity = setup(config)
     except Exception as e:
         print_text(str(e), error=True)
-        sys.exit("Aborting Landscape configuration")
+        sys.exit("error: Aborting Landscape configuration")
 
     if config.skip_registration:
         print("Registration skipped.")

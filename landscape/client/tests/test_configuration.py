@@ -565,7 +565,8 @@ class LandscapeSetupScriptTest(LandscapeTest):
             self.script.query_tags()
         self.assertEqual(
             "Invalid tags: <script>alert();</script>. "
-            "Tags may contain letters, digits, '_' and '-'.",
+            "Tags may contain letters, digits, '_' and '-' "
+            "(not as the first character).",
             str(cm.exception),
         )
         mock_input.assert_not_called()
@@ -1469,7 +1470,10 @@ registration_key = shared-secret
             main,
             ["--silent", "-c", config_filename],
         )
-        self.assertEqual("Aborting Landscape configuration", str(exception))
+        self.assertEqual(
+            "error: Aborting Landscape configuration",
+            str(exception),
+        )
         self.assertEqual(
             "error: An account name and computer title are required. "
             "Provide them with --account-name and --computer-title.\n",
