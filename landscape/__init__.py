@@ -1,6 +1,6 @@
 DEBIAN_REVISION = "-0landscape0"
-UPSTREAM_VERSION = "26.08.1"
-PYTHON_VERSION = "26.8.1"
+UPSTREAM_VERSION = "27.02~beta.1"
+PYTHON_VERSION = "27.2b1"
 VERSION = f"{UPSTREAM_VERSION}{DEBIAN_REVISION}"
 
 # The minimum server API version that all Landscape servers are known to speak
