@@ -106,14 +106,18 @@ manpages:
 	LC_ALL=C ${TXT2MAN} -P Landscape -s 1 -t landscape-sysinfo < man/landscape-sysinfo.txt > man/landscape-sysinfo.1
 
 MESSAGE_DIR = /tmp/landscape-runclient
+CLIENT_CONF = $(MESSAGE_DIR)/client.conf
 
 .PHONY: freshdata
 freshdata:
 	-sudo rm -rf $(MESSAGE_DIR)
+	sudo mkdir -p $(MESSAGE_DIR)
+	sudo touch $(CLIENT_CONF)
 
 .PHONY: run
 run: freshdata
 	-sudo ./scripts/landscape-config \
+		-c $(CLIENT_CONF) \
 		-a onward -t "John's PC" \
 		-u http://localhost:8080/message-system \
 		-d $(MESSAGE_DIR) \
@@ -121,11 +125,13 @@ run: freshdata
 		--urgent-exchange-interval=10 \
 		--log-level=debug \
 		--ping-url=http://localhost:8081/ping \
+		--no-start \
 		--silent
+	sudo ./scripts/landscape-client -c $(CLIENT_CONF)
 
 .PHONY: logs
 logs:
-	-tail -f $(MESSAGE_DIR)/*.log
+	-sudo sh -c 'tail -f $(MESSAGE_DIR)/*.log'
 
 .PHONY: freshrun
 freshrun: freshdata run
