@@ -26,14 +26,13 @@ permissions:
   pull-requests: read
 
 # Run on the Canonical self-hosted fleet. The agent and threat-detection jobs
-# need Docker/AWF and target the noble amd64 runners; the framework and
-# safe_outputs jobs only need the self-hosted label. These cannot live in a
-# shared component.
+# need Docker/AWF. The agent, framework, and safe_outputs jobs all target the
+# noble amd64 runners. Top-level runner settings cannot live in a shared component.
 runs-on: [self-hosted, noble, amd64]
-runs-on-slim: self-hosted
+runs-on-slim: [self-hosted, noble, amd64]
 
 imports:
-  - canonical/landscape-internal-docs/.github/workflows/shared/changelog-bot-infra.md@d627562cfa37544175061045d201f4304154a62e
+  - canonical/landscape-internal-docs/.github/workflows/shared/changelog-bot-infra.md@8cf8c8c670d8f92ae8911b117c8e3599ac5bff85
 
 # The agent never pushes directly; its file edits are turned into pull
 # requests. The token, runs-on, threat detection, docs push handler and comment
