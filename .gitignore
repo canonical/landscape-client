@@ -36,6 +36,7 @@ landscape_client.egg-info
 .pybuild
 venv
 .venv
+.workshop.lock
 
 # templated, generate with `make snap-yaml`
 snap/snapcraft.yaml
