@@ -1,6 +1,8 @@
 PYDOCTOR ?= pydoctor
 TXT2MAN ?= txt2man
 PYTHON ?= python3
+UV ?= uv
+UV_PYTHON ?= /usr/bin/$(PYTHON)
 SNAPCRAFT = SNAPCRAFT_BUILD_INFO=1 snapcraft
 SNAP_BASE ?= core26
 TRIAL ?= -m landscape.lib.run_tests
@@ -26,6 +28,23 @@ depends-dev: depends
 .PHONY: depends-ci
 depends-ci: depends
 	sudo apt-get -y install landscape-common python3-pytest
+
+# The virtualenv needs the system site packages so that modules packaged by
+# Ubuntu (python3-apt, python3-dbus, python3-netifaces) are importable by the
+# test suite.
+.PHONY: venv
+venv:  ## Create the uv virtualenv for development
+	$(UV) venv --allow-existing --system-site-packages \
+		--python $(UV_PYTHON) --no-managed-python
+
+.PHONY: sync
+sync: venv  ## Install development dependencies with uv
+	$(UV) sync
+
+.PHONY: test
+test: sync  ## Run the test suite through uv
+	PYTHONPATH=$(PYTHONPATH):$(CURDIR) LC_ALL=C \
+		$(UV) run $(PYTHON) $(TRIAL) --unclean-warnings $(TRIAL_ARGS) landscape
 
 all: build
 
@@ -86,23 +105,33 @@ manpages:
 	LC_ALL=C ${TXT2MAN} -P Landscape -s 1 -t landscape-config < man/landscape-config.txt > man/landscape-config.1
 	LC_ALL=C ${TXT2MAN} -P Landscape -s 1 -t landscape-sysinfo < man/landscape-sysinfo.txt > man/landscape-sysinfo.1
 
-MESSAGE_DIR = `pwd`/runclient-messages
-LOG_FILE = `pwd`/runclient.log
+MESSAGE_DIR = /tmp/landscape-runclient
+CLIENT_CONF = $(MESSAGE_DIR)/client.conf
 
 .PHONY: freshdata
 freshdata:
 	-sudo rm -rf $(MESSAGE_DIR)
-	-sudo mkdir $(MESSAGE_DIR)
+	sudo mkdir -p $(MESSAGE_DIR)
+	sudo touch $(CLIENT_CONF)
 
 .PHONY: run
-run:
-	-sudo ./landscape-client \
+run: freshdata
+	-sudo ./scripts/landscape-config \
+		-c $(CLIENT_CONF) \
 		-a onward -t "John's PC" \
 		-u http://localhost:8080/message-system \
 		-d $(MESSAGE_DIR) \
+		-l $(MESSAGE_DIR) \
 		--urgent-exchange-interval=10 \
 		--log-level=debug \
 		--ping-url=http://localhost:8081/ping \
+		--no-start \
+		--silent
+	sudo ./scripts/landscape-client -c $(CLIENT_CONF)
+
+.PHONY: logs
+logs:
+	-sudo sh -c 'tail -f $(MESSAGE_DIR)/*.log'
 
 .PHONY: freshrun
 freshrun: freshdata run
