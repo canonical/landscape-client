@@ -51,10 +51,10 @@ safe-outputs:
     signed-commits: false
     max: 1                      # only ever the own-repo changelog PR
     recreate-ref: true
-    # The bot only ever prepends to debian/changelog or bumps the version
-    # constants in landscape/__init__.py; the handler rejects any other path
-    # outright.
-    allowed-files: ["debian/changelog", "landscape/__init__.py"]
+    # The bot only ever prepends to debian/changelog or bumps versions in
+    # landscape/__init__.py, pyproject.toml, and uv.lock; the handler rejects
+    # any other path outright.
+    allowed-files: ["debian/changelog", "landscape/__init__.py", "pyproject.toml", "uv.lock"]
     # gh-aw allowed-files filters by path only, not diff status, so "prepend a
     # new block, never rewrite existing changelog content" for debian/changelog
     # is enforced by the prompt, not the handler.
@@ -69,7 +69,7 @@ You maintain the Debian changelog for Landscape Client. Your job is to draft a n
 ## Hard prohibitions
 
 - NEVER edit, reformat, or delete any existing `debian/changelog` block; release blocks are historical records. You only ever PREPEND one new block at the top of the file.
-- In this repository, only ever touch `debian/changelog` and `landscape/__init__.py`. In the `./landscape-documentation` checkout, only ever touch release-notes pages, and only inside your own island markers.
+- In this repository, only ever touch `debian/changelog`, `landscape/__init__.py`, `pyproject.toml`, and `uv.lock`. In the `./landscape-documentation` checkout, only ever touch release-notes pages, and only inside your own island markers.
 - These limits are mechanically enforced by the pull-request handlers: any other path is rejected from the delivered patch outright.
 
 ## Gather the commits
@@ -150,11 +150,13 @@ Within each group, maintain the relative ordering of the commits.
 
 ## Additional Changes
 
-Bump the version in `landscape/__init__.py`:
+Bump the versions in `landscape/__init__.py`, `pyproject.toml`, and `uv.lock`:
 
-- `UPSTREAM_VERSION`: set to the new changelog version exactly, tilde included (e.g. `26.08~beta.4` to `26.08~beta.5`).
-- `PYTHON_VERSION`: set to the PEP 440 equivalent of `UPSTREAM_VERSION` (e.g. `26.08~beta.4` becomes `26.8b4`, `26.08.1` becomes `26.8.1`). `UPSTREAM_VERSION` and `PYTHON_VERSION` always move together.
-- Leave `DEBIAN_REVISION` unchanged; it stays `"-0landscape0"`.
+- `UPSTREAM_VERSION` in `landscape/__init__.py`: set to the new changelog version exactly, retaining the Debian tilde form (e.g. `26.08~beta.4` to `26.08~beta.5`).
+- `PYTHON_VERSION` in `landscape/__init__.py`: set to the PEP 440 equivalent of `UPSTREAM_VERSION` (e.g. `26.08~beta.4` becomes `26.8b4`, `26.08.1` becomes `26.8.1`). `UPSTREAM_VERSION` and `PYTHON_VERSION` always move together.
+- `project.version` in `pyproject.toml`: set to the new `PYTHON_VERSION` PEP 440 equivalent.
+- The `landscape-client` virtual package entry's `version` in `uv.lock`: set to the new `PYTHON_VERSION` PEP 440 equivalent.
+- Leave `DEBIAN_REVISION` in `landscape/__init__.py` unchanged; it stays `"-0landscape0"`.
 
 If for some reason the existing version is older than anticipated, still update it to the latest version. (e.g. `26.08~beta.3` to `26.08~beta.5`)
 
@@ -165,7 +167,7 @@ Before making any edit, create your working branch from the default branch, not 
 First check for an existing open changelog pull request in this repository (label `changelog`). Exactly one should ever be open at a time.
 
 - If one is already open, do NOT open a second. Check whether its release block already covers the commits you selected (the version and the listed subjects). If it does, make no changes and end the run with a `noop` call naming that PR number and the commits it already covers. If it is missing any of your selected commits, post the missing entries as a comment on that PR with `add_comment` and stop; there is no handler that pushes to an existing own-repo pull request branch, so do not claim you updated it and do not open a second PR.
-- Only if no changelog PR is open, open one with the change. Use a title like `release 26.08~beta.<N+1> for jammy` (the `build: ` prefix is added automatically, matching this repo's release-PR titles such as `build: release 26.08~beta.4 for jammy`) and a body that lists the included commits, explains the chosen next version, notes that only user-facing changes were selected, and includes the `Changelog entries to review` heading when any commits were flagged.
+- Only if no changelog PR is open, open one with the change. Use a title like `release 26.08~beta.<N+1> for jammy` (the `build: ` prefix is added automatically, matching this repo's release-PR titles such as `build: release 26.08~beta.4 for jammy`) and a body that lists the included commits, explains the chosen next version, states that `debian/changelog`, `landscape/__init__.py`, `pyproject.toml`, and `uv.lock` are the four updated files, notes that only user-facing changes were selected, and includes the `Changelog entries to review` heading when any commits were flagged.
 
 Never open a second changelog PR while one is open.
 
