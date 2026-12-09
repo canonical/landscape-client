@@ -1,3 +1,31 @@
+[project]
+name = "landscape-client"
+version = "26.8.1"
+description = "Landscape Client"
+requires-python = ">=3.10"
+authors = [
+    { name = "Landscape Team", email = "landscape-team@canonical.com" },
+]
+
+[project.urls]
+Homepage = "http://landscape.canonical.com"
+
+[dependency-groups]
+# Development dependencies, managed with uv. System-only modules such as
+# python3-apt, python3-dbus and python3-netifaces are provided by the OS
+# (see `make venv`).
+dev = [
+    "configobj>=5.0.6",
+    "coverage[toml]>=7.0",
+    "packaging>=21.3",
+    "pycurl>=7.45.0",
+    "pyopenssl<26.0",
+    "pyyaml>=6.0",
+    "pytest>=7.0",
+    "ruff==0.15.7",
+    "twisted[tls]==25.5.0",
+]
+
 [tool.pytest.ini_options]
 markers = [
     "integration: integration tests against external dependencies",
@@ -22,3 +50,8 @@ select = [
 
 [tool.ruff.format]
 line-ending = "lf"
+
+[tool.uv]
+# Landscape Client is packaged with setuptools for Debian (see setup.py); uv is
+# used only to manage the development environment.
+package = false

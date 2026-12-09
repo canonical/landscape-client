@@ -45,15 +45,3 @@ REQUIRES = [
     f"landscape-lib={UPSTREAM_VERSION}",
     f"landscape-sysinfo={UPSTREAM_VERSION}",
 ]
-
-
-if __name__ == "__main__":
-    from setup_common import setup_landscape
-
-    setup_landscape(
-        name=NAME,
-        description=DESCRIPTION,
-        packages=PACKAGES,
-        modules=MODULES,
-        scripts=SCRIPTS,
-    )
