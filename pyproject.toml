@@ -1,6 +1,6 @@
 [project]
 name = "landscape-client"
-version = "27.2b1"
+version = "27.02-beta.1"
 description = "Landscape Client"
 requires-python = ">=3.10"
 authors = [
