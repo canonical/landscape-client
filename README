@@ -67,7 +67,28 @@ After cloning the repository, make sure you run the following command to pull th
 git submodule update --init
 ```
 
-To run the full test suite, run the following command:
+Development dependencies are managed with [uv](https://docs.astral.sh/uv/). The
+virtualenv is created with access to the system site packages, because the test
+suite imports Ubuntu-packaged modules (`python3-apt`, `python3-dbus`,
+`python3-netifaces`):
+
+```shell
+sudo apt install python3-apt python3-dbus python3-netifaces
+make sync
+make test
+```
+
+The repository also includes a [Workshop](https://ubuntu.com/workshop/docs/)
+definition that provides the same environment inside a container. The `setup`
+action installs the system packages and syncs the virtualenv:
+
+```shell
+workshop launch
+workshop run -- setup
+workshop run -- test
+```
+
+To run the full test suite with the system Python, run the following command:
 
 ```shell
 make check
