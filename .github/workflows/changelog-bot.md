@@ -153,9 +153,9 @@ Within each group, maintain the relative ordering of the commits.
 Bump the versions in `landscape/__init__.py`, `pyproject.toml`, and `uv.lock`:
 
 - `UPSTREAM_VERSION` in `landscape/__init__.py`: set to the new changelog version exactly, retaining the Debian tilde form (e.g. `26.08~beta.4` to `26.08~beta.5`).
-- `PYTHON_VERSION` in `landscape/__init__.py`: set to the PEP 440 equivalent of `UPSTREAM_VERSION` (e.g. `26.08~beta.4` becomes `26.8b4`, `26.08.1` becomes `26.8.1`). `UPSTREAM_VERSION` and `PYTHON_VERSION` always move together.
-- `project.version` in `pyproject.toml`: set to the new `PYTHON_VERSION` PEP 440 equivalent.
-- The `landscape-client` virtual package entry's `version` in `uv.lock`: set to the new `PYTHON_VERSION` PEP 440 equivalent.
+- `PYTHON_VERSION` in `landscape/__init__.py`: set to the full Landscape Server-style Python form of `UPSTREAM_VERSION`, replacing the Debian tilde with a hyphen while preserving the zero-padded cycle and beta number exactly (e.g. `27.02~beta.1` becomes `27.02-beta.1`, never the shortened `27.2b1`; `26.08.1` remains `26.08.1`). `UPSTREAM_VERSION` and `PYTHON_VERSION` always move together.
+- `project.version` in `pyproject.toml`: set to exactly the new `PYTHON_VERSION`, including the full `-beta.N` spelling and all zero padding.
+- The `landscape-client` virtual package entry's `version` in `uv.lock`: set to exactly the new `PYTHON_VERSION`, including the full `-beta.N` spelling and all zero padding. `PYTHON_VERSION`, `project.version`, and this package version must all match.
 - Leave `DEBIAN_REVISION` in `landscape/__init__.py` unchanged; it stays `"-0landscape0"`.
 
 If for some reason the existing version is older than anticipated, still update it to the latest version. (e.g. `26.08~beta.3` to `26.08~beta.5`)
