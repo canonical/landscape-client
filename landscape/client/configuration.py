@@ -56,9 +56,15 @@ class ImportOptionError(ConfigurationError):
 
 def print_text(text, end="\n", error=False):
     """Display the given text to the user, using stderr
-    if flagged as an error."""
+    if flagged as an error.
+
+    Error messages are prepended with an explicit "error: " classification
+    prefix, so that users relying on text-to-speech can immediately identify
+    the nature of the message (WCAG 3.3.1).
+    """
     if error:
         stream = sys.stderr
+        text = "error: " + text
     else:
         stream = sys.stdout
     stream.write(text + end)
@@ -71,6 +77,11 @@ def show_help(text):
     print_text("\n" + "".join([line.strip() + "\n" for line in lines]))
 
 
+def show_prompt_error(text):
+    """Display an error message during an interactive prompt."""
+    print_text(text + "\n", error=True)
+
+
 def prompt_yes_no(message, default=True):
     """Prompt for a yes/no question and return the answer as bool."""
     default_msg = "[Y/n]" if default else "[y/N]"
@@ -81,7 +92,7 @@ def prompt_yes_no(message, default=True):
                 return False
             if value.startswith("y"):
                 return True
-            show_help("Invalid input.")
+            show_prompt_error("Invalid input. Please enter 'y' or 'n'.")
         else:
             return default
 
@@ -96,7 +107,8 @@ def get_invalid_users(users):
         if "ALL" in user_list:
             if len(user_list) > 1:
                 raise ConfigurationError(
-                    "Extra users specified with ALL users",
+                    "Extra users specified with ALL users. "
+                    "Use --script-users ALL alone, or list specific users.",
                 )
             user_list.remove("ALL")
         invalid_users = []
@@ -368,7 +380,9 @@ class LandscapeSetupScript:
                 return value
             elif not required:
                 break
-            show_help("This option is required to configure Landscape.")
+            show_prompt_error(
+                "This option is required to configure Landscape. Please enter a value.",
+            )
 
     def prompt(self, option, msg, required=False, default=None):
         """Prompt the user on the terminal for a value.
@@ -413,14 +427,17 @@ class LandscapeSetupScript:
                 value2 = getpass.getpass("Please confirm: ")
             if value:
                 if value != value2:
-                    show_help("Keys must match.")
+                    show_prompt_error("Keys must match. Please re-enter them.")
                 else:
                     setattr(self.config, option, value)
                     break
             elif default or not required:
                 break
             else:
-                show_help("This option is required to configure Landscape.")
+                show_prompt_error(
+                    "This option is required to configure Landscape. "
+                    "Please enter a value.",
+                )
 
     def query_computer_title(self):
         if "computer_title" in self.config.get_command_line_options():
@@ -529,7 +546,11 @@ class LandscapeSetupScript:
             invalid_tags = self._get_invalid_tags(options["tags"])
             if invalid_tags:
                 raise ConfigurationError(
-                    "Invalid tags: {}".format(", ".join(invalid_tags)),
+                    "Invalid tags: {}. "
+                    "Tags may contain letters, digits, '_' and '-' "
+                    "(not as the first character).".format(
+                        ", ".join(invalid_tags),
+                    ),
                 )
             return
 
@@ -604,7 +625,7 @@ class LandscapeSetupScript:
                     cmd.append("HIDDEN")
                 else:
                     cmd.append(shlex.quote(value))
-        show_help(
+        print_text(
             "The landscape config parameters to repeat this registration"
             " on another machine are:",
         )
@@ -653,7 +674,8 @@ def check_account_name_and_password(config):
     if config.silent and not config.no_start:
         if not (config.get("account_name") and config.get("computer_title")):
             raise ConfigurationError(
-                "An account name and computer title are required.",
+                "An account name and computer title are required. "
+                "Provide them with --account-name and --computer-title.",
             )
 
 
@@ -705,8 +727,8 @@ def check_ssl_client_cert(config):
 
     if not (cert and key):
         raise ConfigurationError(
-            "Both ssl_client_cert and ssl_client_private_key must be set to "
-            "use a client certificate.",
+            "To use a client certificate, set both --ssl-client-cert "
+            "and --ssl-client-private-key.",
         )
 
     # landscape-config runs as root, but the client services run as USER.
@@ -1034,7 +1056,8 @@ def main(args, print=print):  # noqa: C901
 
     if config.skip_registration and config.force_registration:
         sys.exit(
-            "Do not set both skip registration and force registration together.",
+            "error: --skip-registration and --force-registration "
+            "cannot be used together. Pass only one of them.",
         )
 
     if config.show:
@@ -1072,7 +1095,9 @@ def main(args, print=print):  # noqa: C901
             sys.exit(EXIT_NOT_REGISTERED)
 
     if os.getuid() != 0:
-        sys.exit("landscape-config must be run as root.")
+        sys.exit(
+            "error: landscape-config must be run as root. Re-run with sudo.",
+        )
 
     if config.init:
         bootstrap_tree(config)
@@ -1087,8 +1112,8 @@ def main(args, print=print):  # noqa: C901
     try:
         identity = setup(config)
     except Exception as e:
-        print_text(str(e))
-        sys.exit("Aborting Landscape configuration")
+        print_text(str(e), error=True)
+        sys.exit("error: Aborting Landscape configuration")
 
     if config.skip_registration:
         print("Registration skipped.")

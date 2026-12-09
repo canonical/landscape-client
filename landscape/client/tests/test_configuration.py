@@ -36,6 +36,7 @@ from landscape.client.configuration import (
     set_secure_id,
     setup,
     show_help,
+    show_prompt_error,
     store_public_key_data,
 )
 from landscape.client.environment import DIRECTORY_MODE, FILE_MODE, GROUP, USER
@@ -76,7 +77,7 @@ class PrintTextTest(LandscapeTest):
     @mock.patch("sys.stderr", new_callable=StringIO)
     def test_error(self, stderr):
         print_text("Hi!", error=True)
-        self.assertEqual("Hi!\n", stderr.getvalue())
+        self.assertEqual("error: Hi!\n", stderr.getvalue())
 
     @mock.patch("sys.stdout", new_callable=StringIO)
     def test_end(self, stdout):
@@ -115,10 +116,12 @@ class PromptYesNoTest(unittest.TestCase):
         mock_input.assert_called_once_with("Foo [y/N]: ")
 
     @mock.patch("landscape.client.configuration.input", side_effect=("x", "n"))
-    @mock.patch("landscape.client.configuration.show_help")
-    def test_prompt_yes_no_invalid(self, mock_show_help, mock_input):
+    @mock.patch("landscape.client.configuration.show_prompt_error")
+    def test_prompt_yes_no_invalid(self, mock_show_prompt_error, mock_input):
         self.assertFalse(prompt_yes_no("Foo"))
-        mock_show_help.assert_called_once_with("Invalid input.")
+        mock_show_prompt_error.assert_called_once_with(
+            "Invalid input. Please enter 'y' or 'n'.",
+        )
         calls = [mock.call("Foo [Y/n]: "), mock.call("Foo [Y/n]: ")]
         mock_input.assert_has_calls(calls)
 
@@ -128,6 +131,15 @@ class ShowHelpTest(unittest.TestCase):
     def test_show_help(self, mock_print_text):
         show_help("\n\n \n  Hello  \n  \n  world!  \n \n\n")
         mock_print_text.assert_called_once_with("\nHello\n\nworld!\n")
+
+
+class ShowPromptErrorTest(unittest.TestCase):
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    def test_show_prompt_error(self, stderr):
+        """show_prompt_error writes the message to stderr with an
+        'error: ' prefix and a trailing blank line."""
+        show_prompt_error("Invalid input.")
+        self.assertEqual("error: Invalid input.\n\n", stderr.getvalue())
 
 
 class LandscapeSetupScriptTest(LandscapeTest):
@@ -159,11 +171,11 @@ class LandscapeSetupScriptTest(LandscapeTest):
         "landscape.client.configuration.input",
         side_effect=("", "Desktop"),
     )
-    @mock.patch("landscape.client.configuration.show_help")
-    def test_prompt_with_required(self, mock_show_help, mock_input):
+    @mock.patch("landscape.client.configuration.show_prompt_error")
+    def test_prompt_with_required(self, mock_show_prompt_error, mock_input):
         self.script.prompt("computer_title", "Message", True)
-        mock_show_help.assert_called_once_with(
-            "This option is required to configure Landscape.",
+        mock_show_prompt_error.assert_called_once_with(
+            "This option is required to configure Landscape. Please enter a value.",
         )
 
         calls = [mock.call("Message: "), mock.call("Message: ")]
@@ -302,7 +314,7 @@ class LandscapeSetupScriptTest(LandscapeTest):
         mock_getpass.assert_has_calls(calls)
         self.assertEqual(self.config.registration_key, "password")
 
-    @mock.patch("landscape.client.configuration.show_help")
+    @mock.patch("landscape.client.configuration.show_prompt_error")
     @mock.patch(
         "landscape.client.configuration.getpass.getpass",
         side_effect=("password", "", "password", "password"),
@@ -310,7 +322,7 @@ class LandscapeSetupScriptTest(LandscapeTest):
     def test_password_prompt_simple_non_matching(
         self,
         mock_getpass,
-        mock_show_help,
+        mock_show_prompt_error,
     ):
         self.script.password_prompt("registration_key", "Password")
 
@@ -321,10 +333,12 @@ class LandscapeSetupScriptTest(LandscapeTest):
             mock.call("Please confirm: "),
         ]
         mock_getpass.assert_has_calls(calls)
-        mock_show_help.assert_called_once_with("Keys must match.")
+        mock_show_prompt_error.assert_called_once_with(
+            "Keys must match. Please re-enter them.",
+        )
         self.assertEqual(self.config.registration_key, "password")
 
-    @mock.patch("landscape.client.configuration.show_help")
+    @mock.patch("landscape.client.configuration.show_prompt_error")
     @mock.patch(
         "landscape.client.configuration.getpass.getpass",
         side_effect=("", "password", "password"),
@@ -332,7 +346,7 @@ class LandscapeSetupScriptTest(LandscapeTest):
     def test_password_prompt_simple_matching_required(
         self,
         mock_getpass,
-        mock_show_help,
+        mock_show_prompt_error,
     ):
         self.script.password_prompt("registration_key", "Password", True)
 
@@ -342,8 +356,8 @@ class LandscapeSetupScriptTest(LandscapeTest):
             mock.call("Please confirm: "),
         ]
         mock_getpass.assert_has_calls(calls)
-        mock_show_help.assert_called_once_with(
-            "This option is required to configure Landscape.",
+        mock_show_prompt_error.assert_called_once_with(
+            "This option is required to configure Landscape. Please enter a value.",
         )
         self.assertEqual(self.config.registration_key, "password")
 
@@ -520,7 +534,13 @@ class LandscapeSetupScriptTest(LandscapeTest):
                 "ScriptPlugin",
             ],
         )
-        self.assertRaises(ConfigurationError, self.script.query_script_plugin)
+        with self.assertRaises(ConfigurationError) as cm:
+            self.script.query_script_plugin()
+        self.assertEqual(
+            "Extra users specified with ALL users. "
+            "Use --script-users ALL alone, or list specific users.",
+            str(cm.exception),
+        )
 
     @mock.patch("landscape.client.configuration.input")
     def test_tags_defined_on_command_line(self, mock_input):
@@ -541,7 +561,14 @@ class LandscapeSetupScriptTest(LandscapeTest):
         Invalid tags on the command line raises a ConfigurationError.
         """
         self.config.load_command_line(["--tags", "<script>alert();</script>"])
-        self.assertRaises(ConfigurationError, self.script.query_tags)
+        with self.assertRaises(ConfigurationError) as cm:
+            self.script.query_tags()
+        self.assertEqual(
+            "Invalid tags: <script>alert();</script>. "
+            "Tags may contain letters, digits, '_' and '-' "
+            "(not as the first character).",
+            str(cm.exception),
+        )
         mock_input.assert_not_called()
 
     @mock.patch("landscape.client.configuration.show_help")
@@ -687,15 +714,21 @@ class ConfigurationFunctionsTest(LandscapeConfigurationTest):
             mock_help.mock_calls[-1].args[0],
         )
 
-        proxy_arg = mock_help.mock_calls[-3].args[0]
+        proxy_arg = mock_help.mock_calls[-2].args[0]
         self.assertIn("https://new.proxy", proxy_arg)
         self.assertIn("http://new.proxy", proxy_arg)
 
-        summary_arg = mock_help.mock_calls[-4].args[0]
+        summary_arg = mock_help.mock_calls[-3].args[0]
         self.assertIn("Computer's Title: New Title", summary_arg)
         self.assertIn("Account Name: New Name", summary_arg)
         self.assertIn("Landscape FQDN: landscape.canonical.com", summary_arg)
         self.assertIn("Registration Key: True", summary_arg)
+
+        self.assertEqual(
+            "The landscape config parameters to repeat this registration"
+            " on another machine are:",
+            mock_print_text.mock_calls[-1].args[0],
+        )
 
         self.assertEqual(config.computer_title, "New Title")
         self.assertEqual(config.account_name, "New Name")
@@ -1421,6 +1454,81 @@ registration_key = shared-secret
             "https_proxy = https://old.proxy\n"
             f"data_path = {data_path}\n"
             "url = http://url\n",
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    def test_main_setup_failure_writes_prefixed_error_to_stderr(self, stderr):
+        """
+        A failure during setup is reported on stderr with an explicit
+        'error: ' prefix, followed by the unprefixed abort notice.
+        """
+        config_filename = self.makeFile(
+            f"[client]\ndata_path = {self.makeDir()}\nurl = http://url\n",
+        )
+        exception = self.assertRaises(
+            SystemExit,
+            main,
+            ["--silent", "-c", config_filename],
+        )
+        self.assertEqual(
+            "error: Aborting Landscape configuration",
+            str(exception),
+        )
+        self.assertEqual(
+            "error: An account name and computer title are required. "
+            "Provide them with --account-name and --computer-title.\n",
+            stderr.getvalue(),
+        )
+
+    def test_main_skip_and_force_registration_conflict(self):
+        """
+        Setting both --skip-registration and --force-registration aborts
+        with an 'error: '-prefixed message.
+        """
+        exception = self.assertRaises(
+            SystemExit,
+            main,
+            [
+                "-c",
+                self.make_working_config(),
+                "--skip-registration",
+                "--force-registration",
+            ],
+        )
+        self.assertEqual(
+            "error: --skip-registration and --force-registration "
+            "cannot be used together. Pass only one of them.",
+            str(exception),
+        )
+
+    def test_main_requires_root(self):
+        """Running landscape-config as a non-root user aborts with an
+        'error: '-prefixed message."""
+        self.mock_getuid.return_value = 1000
+        exception = self.assertRaises(
+            SystemExit,
+            main,
+            ["-c", self.make_working_config(), "--silent"],
+        )
+        self.assertEqual(
+            "error: landscape-config must be run as root. Re-run with sudo.",
+            str(exception),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    def test_main_import_error_prefixed(self, stderr):
+        """A failing --import is reported on stderr with an 'error: '
+        prefix."""
+        missing = os.path.join(self.makeDir(), "missing.conf")
+        exception = self.assertRaises(
+            SystemExit,
+            main,
+            ["--import", missing],
+        )
+        self.assertEqual(1, exception.code)
+        self.assertEqual(
+            f"error: File {missing} doesn't exist.\n",
+            stderr.getvalue(),
         )
 
     @mock.patch("landscape.client.configuration.input", return_value="")
@@ -2753,7 +2861,8 @@ class CheckSSLClientCertTest(LandscapeTest):
         with self.assertRaises(ConfigurationError) as cm:
             check_ssl_client_cert(self._config("/etc/landscape/client.pem", None))
         self.assertIn(
-            "Both ssl_client_cert and ssl_client_private_key",
+            "To use a client certificate, set both --ssl-client-cert "
+            "and --ssl-client-private-key.",
             str(cm.exception),
         )
 
