@@ -70,6 +70,37 @@ class TestUAClientWrapper(TestCase):
         result = get_pro_status()
         self.assertEqual({}, result)
 
+    @mock.patch("landscape.client.uaclient.UAConfig")
+    @mock.patch("landscape.client.uaclient.status")
+    def test_get_pro_status_contracts_503(self, mock_status, mock_uaconfig):
+        """A 503 from the contracts service is reported, not swallowed."""
+        mock_uaconfig.return_value = None
+        mock_status.side_effect = ContractAPIError(  # pyright: ignore
+            url="/v1/resources", code=503, body="service unavailable"
+        )
+
+        result = get_pro_status()
+
+        self.assertEqual("failure", result["result"])
+        (error,) = result["errors"]
+        self.assertEqual("contracts-service-unavailable", error["message_code"])
+        self.assertEqual("system", error["type"])
+        self.assertIn("503", error["message"])
+        self.assertIn("/v1/resources", error["message"])
+
+    @mock.patch("landscape.client.uaclient.UAConfig")
+    @mock.patch("landscape.client.uaclient.status")
+    def test_get_pro_status_contract_api_error_other_code(
+        self, mock_status, mock_uaconfig
+    ):
+        """Other HTTP errors keep the previous empty-dict behaviour."""
+        mock_uaconfig.return_value = None
+        mock_status.side_effect = ContractAPIError(  # pyright: ignore
+            url="/v1/resources", code=500, body="boom"
+        )
+
+        self.assertEqual({}, get_pro_status())
+
     @mock.patch("landscape.client.uaclient.FullTokenAttachOptions")
     @mock.patch("landscape.client.uaclient.full_token_attach")
     def test_attach_pro_normal(self, mock_attach, mock_options):
