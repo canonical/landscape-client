@@ -35,10 +35,18 @@ imports:
   - canonical/landscape-internal-docs/.github/workflows/shared/changelog-bot-infra.md@a747d43b0c2023055043629154abe253e59026e9
 
 # The agent never pushes directly; its file edits are turned into pull
-# requests. The token, runs-on, threat detection, docs push handler and comment
-# handler all come from the shared component; only the changelog PR's own
+# requests. The token, runs-on, docs push handler and comment handler come from
+# the shared component. Threat detection uses the same Pi/OpenRouter model and
+# credentials as the agent; only the engine selection and changelog PR's own
 # settings stay here.
 safe-outputs:
+  threat-detection:
+    # A local handler replaces the imported handler, so retain its runner here.
+    runs-on: [self-hosted, noble, amd64]
+    engine:
+      id: pi
+      model-provider: openai
+      model-catalog: false
   create-pull-request:
     title-prefix: "build: "
     labels: [changelog, automation]
