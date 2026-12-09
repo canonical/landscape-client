@@ -13,15 +13,3 @@ SCRIPTS = []
 # Dependencies
 DEB_REQUIRES = ["lsb-release", "lshw"]
 REQUIRES = ["twisted", "configobj"]
-
-
-if __name__ == "__main__":
-    from setup_common import setup_landscape
-
-    setup_landscape(
-        name=NAME,
-        description=DESCRIPTION,
-        packages=PACKAGES,
-        modules=MODULES,
-        scripts=SCRIPTS,
-    )
