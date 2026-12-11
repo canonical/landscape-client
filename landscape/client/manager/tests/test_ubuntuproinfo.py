@@ -335,6 +335,104 @@ class UbuntuProInfoTest(LandscapeTest):
             messages[1]["ubuntu-pro-info"],
         )
 
+    def _contracts_503_status(self):
+        """Error document produced by a contracts-service 503."""
+        return {
+            "errors": [
+                {
+                    "message": "Ubuntu Pro contracts service unavailable",
+                    "message_code": "contracts-service-unavailable",
+                    "service": "uaclient",
+                    "type": "system",
+                },
+            ],
+            "result": "failure",
+        }
+
+    def test_contracts_unavailable_keeps_previous_data(self):
+        """A contracts 503 report reuses the persisted data instead of
+        sending the error document."""
+        plugin = UbuntuProInfo()
+        self.manager.add(plugin)
+
+        with mock.patch(
+            "landscape.client.manager.ubuntuproinfo.uastatus",
+            new=uastatus_mock_maker(self.mock_status_value),
+        ):
+            plugin.run()
+
+        messages = self.mstore.get_pending_messages()
+        self.assertEqual(1, len(messages))
+
+        with mock.patch(
+            "landscape.client.manager.ubuntuproinfo.uastatus",
+            new=uastatus_mock_maker(self._contracts_503_status()),
+        ):
+            with self.assertLogs(level="WARNING") as logged:
+                plugin.run()
+
+        self.assertTrue(
+            any("using previous data" in line for line in logged.output),
+        )
+
+        messages = self.mstore.get_pending_messages()
+        self.assertEqual(1, len(messages))
+        persist = plugin._persist
+        assert persist is not None
+        self.assertEqual(
+            json.dumps(self.mock_status_value, separators=(",", ":"), default=str),
+            persist.get("data"),
+        )
+
+    def test_contracts_unavailable_without_previous_data(self):
+        """A contracts 503 with no persisted data sends the error document."""
+        plugin = UbuntuProInfo()
+        self.manager.add(plugin)
+
+        status = self._contracts_503_status()
+        with mock.patch(
+            "landscape.client.manager.ubuntuproinfo.uastatus",
+            new=uastatus_mock_maker(status),
+        ):
+            plugin.run()
+
+        messages = self.mstore.get_pending_messages()
+        self.assertEqual(1, len(messages))
+        self.assertEqual(
+            json.dumps(status, separators=(",", ":"), default=str),
+            messages[0]["ubuntu-pro-info"],
+        )
+
+    def test_other_failure_is_sent(self):
+        """A failure that is not a contracts 503 is reported normally."""
+        plugin = UbuntuProInfo()
+        self.manager.add(plugin)
+
+        tools_error = {
+            "errors": [
+                {
+                    "message": "Issue processing pro info.",
+                    "message_code": "tools-error",
+                    "service": None,
+                    "type": "system",
+                },
+            ],
+            "result": "failure",
+        }
+
+        with mock.patch(
+            "landscape.client.manager.ubuntuproinfo.uastatus",
+            new=uastatus_mock_maker(tools_error),
+        ):
+            plugin.run()
+
+        messages = self.mstore.get_pending_messages()
+        self.assertEqual(1, len(messages))
+        self.assertEqual(
+            json.dumps(tools_error, separators=(",", ":"), default=str),
+            messages[0]["ubuntu-pro-info"],
+        )
+
     @mock.patch.multiple(
         "landscape.client.manager.ubuntuproinfo",
         IS_SNAP=True,

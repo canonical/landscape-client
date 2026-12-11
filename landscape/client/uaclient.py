@@ -82,22 +82,22 @@ def get_pro_status():
     except ContractAPIError as e:
         logging.warning("Could not get pro information for computer: %s", e)
         code = getattr(e, "code", None)
-        if code != 503:
-            return {}
-        return {
-            "errors": [
-                {
-                    "message": (
-                        "Ubuntu Pro contracts service unavailable "
-                        f"(HTTP {code} for {getattr(e, 'url', '?')})."
-                    ),
-                    "message_code": "contracts-service-unavailable",
-                    "service": "uaclient",
-                    "type": "system",
-                },
-            ],
-            "result": "failure",
-        }
+        if 500 <= code and code < 600: # Is 5xx HTTP error
+            return {
+                "errors": [
+                    {
+                        "message": (
+                            "Ubuntu Pro contracts service unavailable "
+                            f"(HTTP {code} for {getattr(e, 'url', '?')})."
+                        ),
+                        "message_code": "contracts-service-unavailable",
+                        "service": "uaclient",
+                        "type": "system",
+                    },
+                ],
+                "result": "failure",
+            }
+        return {}
     except Exception as e:
         logging.warning("Could not get pro information for computer: %s", e)
         return {}

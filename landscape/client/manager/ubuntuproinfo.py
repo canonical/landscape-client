@@ -1,3 +1,4 @@
+import logging
 import json
 import multiprocessing
 from datetime import datetime, timedelta, timezone
@@ -22,7 +23,15 @@ class UbuntuProInfo(DataWatcherManager):
     run_interval = 900  # 15 minutes
 
     def get_data(self):
+        default = None
+        if not self._persist is None:  # Persist initialized
+            default = self._persist.get("data")
         ubuntu_pro_info = get_ubuntu_pro_info()
+        if ubuntu_pro_info.get("result") == "failure" and not default is None:
+            for error in ubuntu_pro_info.get("errors", []):
+                if error.get("message_code") == "contracts-service-unavailable":
+                    logging.warning(f"Error getting ubuntu pro info: using previous data, {error}")
+                    return default
         return json.dumps(ubuntu_pro_info, separators=(",", ":"), sort_keys=True)
 
 
