@@ -30,17 +30,12 @@ def plugin_list(string: str) -> list[str]:
     to a list of those plugin names.
     """
     plugins = [plugin.strip() for plugin in string.split(",")]
-    valid_plugins = []
-    invalid_plugins = []
-    for plugin in plugins:
-        if plugin in ALL_PLUGINS:
-            valid_plugins.append(plugin)
-        else:
-            invalid_plugins.append(plugin)
-
+    invalid_plugins = [plugin for plugin in plugins if plugin not in ALL_PLUGINS]
     if invalid_plugins:
-        raise ArgumentTypeError(invalid_plugins)
-    return valid_plugins
+        raise ArgumentTypeError(
+            f"invalid plugin(s): {', '.join(invalid_plugins)}",
+        )
+    return plugins
 
 
 class SysInfoConfiguration(BaseConfiguration):
@@ -156,7 +151,16 @@ def run(args, reactor=None, sysinfo=None):
     # landscape-sysinfo needs to work where there's no
     # /etc/landscape/client.conf See lp:1293990
     config.load(args, accept_nonexistent_default_config=True)
-    for plugin in config.get_plugins():
+    try:
+        plugins = config.get_plugins()
+    except ArgumentTypeError as error:
+        message = (
+            f"{error} in {config.get_config_filename()}. "
+            f"Valid plugins: {', '.join(ALL_PLUGINS)}"
+        )
+        getLogger("landscape-sysinfo").error(message)
+        sys.exit(f"error: {message}")
+    for plugin in plugins:
         sysinfo.add(plugin)
 
     def show_output(result):
