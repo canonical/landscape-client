@@ -31,7 +31,7 @@ class UbuntuProInfo(DataWatcherManager):
             for error in ubuntu_pro_info.get("errors", []):
                 if error.get("message_code") == "contracts-service-unavailable":
                     logging.warning(
-                        f"Error getting ubuntu pro info: using previous data, {error}"
+                        f"Error getting Ubuntu Pro info: using previous data, {error}"
                     )
                     return default
         return json.dumps(ubuntu_pro_info, separators=(",", ":"), sort_keys=True)

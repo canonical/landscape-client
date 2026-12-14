@@ -335,19 +335,17 @@ class UbuntuProInfoTest(LandscapeTest):
             messages[1]["ubuntu-pro-info"],
         )
 
-    def _contracts_503_status(self):
-        """Error document produced by a contracts-service 503."""
-        return {
-            "errors": [
-                {
-                    "message": "Ubuntu Pro contracts service unavailable",
-                    "message_code": "contracts-service-unavailable",
-                    "service": "uaclient",
-                    "type": "system",
-                },
-            ],
-            "result": "failure",
-        }
+    contracts_503_status = {
+        "errors": [
+            {
+                "message": "Ubuntu Pro contracts service unavailable",
+                "message_code": "contracts-service-unavailable",
+                "service": "uaclient",
+                "type": "system",
+            },
+        ],
+        "result": "failure",
+    }
 
     def test_contracts_unavailable_keeps_previous_data(self):
         """A contracts 503 report reuses the persisted data instead of
@@ -366,7 +364,7 @@ class UbuntuProInfoTest(LandscapeTest):
 
         with mock.patch(
             "landscape.client.manager.ubuntuproinfo.uastatus",
-            new=uastatus_mock_maker(self._contracts_503_status()),
+            new=uastatus_mock_maker(self.contracts_503_status),
         ):
             with self.assertLogs(level="WARNING") as logged:
                 plugin.run()
@@ -389,7 +387,7 @@ class UbuntuProInfoTest(LandscapeTest):
         plugin = UbuntuProInfo()
         self.manager.add(plugin)
 
-        status = self._contracts_503_status()
+        status = self.contracts_503_status
         with mock.patch(
             "landscape.client.manager.ubuntuproinfo.uastatus",
             new=uastatus_mock_maker(status),
