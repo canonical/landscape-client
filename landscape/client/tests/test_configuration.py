@@ -20,6 +20,7 @@ from landscape.client.configuration import (
     LandscapeSetupConfiguration,
     LandscapeSetupScript,
     actively_registered,
+    attempt_registration,
     bootstrap_tree,
     check_ssl_client_cert,
     configuration_dump_json,
@@ -1613,6 +1614,110 @@ registration_key = shared-secret
             error=True,
         )
 
+    @mock.patch("landscape.client.configuration.print_text")
+    @mock.patch("landscape.client.configuration.get_secure_id")
+    @mock.patch("landscape.client.configuration.ServiceConfig")
+    def test_restart_client_corrupt_store(
+        self,
+        mock_serviceconfig,
+        mock_get_secure_id,
+        mock_print_text,
+    ):
+        """A corrupt store at restart time is reported, exiting 2."""
+        config = self.get_config(["--silent", "-a", "account", "-t", "rex"])
+        setup(config)
+        mock_get_secure_id.side_effect = PersistError(
+            "Broken configuration file at /x/broker.bpickle",
+        )
+
+        system_exit = self.assertRaises(SystemExit, restart_client, config)
+        self.assertEqual(system_exit.code, 2)
+        mock_print_text.assert_any_call(
+            "Broken configuration file at /x/broker.bpickle",
+            error=True,
+        )
+
+    @mock.patch("landscape.client.configuration.print_text")
+    @mock.patch("landscape.client.configuration.set_secure_id")
+    @mock.patch(
+        "landscape.client.configuration.get_secure_id",
+        return_value=None,
+    )
+    @mock.patch("landscape.client.configuration.ServiceConfig")
+    def test_restart_client_unwritable_store(
+        self,
+        mock_serviceconfig,
+        mock_get_secure_id,
+        mock_set_secure_id,
+        mock_print_text,
+    ):
+        """An unwritable store at restart time is reported, exiting 2."""
+        config = self.get_config(["--silent", "-a", "account", "-t", "rex"])
+        setup(config)
+        mock_set_secure_id.side_effect = OSError(13, "Permission denied")
+
+        system_exit = self.assertRaises(SystemExit, restart_client, config)
+        self.assertEqual(system_exit.code, 2)
+        mock_print_text.assert_any_call(
+            "[Errno 13] Permission denied",
+            error=True,
+        )
+
+    @mock.patch("landscape.client.configuration.print_text")
+    @mock.patch("landscape.client.configuration.ClientRegistrationInfo")
+    def test_attempt_registration_unreadable_identity(
+        self,
+        mock_client_info,
+        mock_print_text,
+    ):
+        """A corrupt store when reading the identity returns exit code 2."""
+        mock_client_info.from_identity.side_effect = PersistError(
+            "Broken configuration file at /x/broker.bpickle",
+        )
+
+        exit_code = attempt_registration(
+            mock.sentinel.identity,
+            self.get_config([]),
+        )
+        self.assertEqual(exit_code, 2)
+        mock_print_text.assert_any_call(
+            "couldn't read the registration state: "
+            "Broken configuration file at /x/broker.bpickle",
+            error=True,
+        )
+
+    @mock.patch("landscape.client.configuration.print_text")
+    @mock.patch("landscape.client.configuration.set_secure_id")
+    @mock.patch("landscape.client.configuration.register")
+    @mock.patch("landscape.client.configuration.ClientRegistrationInfo")
+    def test_attempt_registration_store_write_failure(
+        self,
+        mock_client_info,
+        mock_register,
+        mock_set_secure_id,
+        mock_print_text,
+    ):
+        """A corrupt store after a successful registration returns exit 2."""
+        mock_register.return_value = RegistrationInfo(
+            10,
+            "fake-secure-id",
+            "fake-server-uuid",
+        )
+        mock_set_secure_id.side_effect = PersistError(
+            "Broken configuration file at /x/broker.bpickle",
+        )
+
+        exit_code = attempt_registration(
+            mock.sentinel.identity,
+            self.get_config([]),
+        )
+        self.assertEqual(exit_code, 2)
+        mock_print_text.assert_any_call(
+            "couldn't save the registration result: "
+            "Broken configuration file at /x/broker.bpickle",
+            error=True,
+        )
+
     @mock.patch("landscape.client.configuration.restart_client")
     @mock.patch("landscape.client.configuration.input", return_value="")
     @mock.patch("landscape.client.configuration.attempt_registration")
@@ -1766,10 +1871,7 @@ registration_key = shared-secret
     @mock.patch("landscape.client.configuration.print_text")
     @mock.patch("landscape.client.configuration.ServiceConfig")
     def test_disable_stop_failure(self, mock_serviceconfig, mock_print_text):
-        """
-        If the client fails to stop during --disable, an informative message
-        is printed and the script exits with a non-zero code.
-        """
+        """A failing service stop during --disable is reported, exiting 1."""
         mock_serviceconfig.stop_landscape.side_effect = ServiceConfigException(
             "Could not stop landscape-client",
         )
@@ -1795,11 +1897,7 @@ registration_key = shared-secret
         mock_init_logging,
         mock_stderr,
     ):
-        """
-        If the log directory cannot be written (e.g. by a non-root user),
-        the problem is reported on stderr and the command exits with a
-        non-zero code instead of printing a traceback.
-        """
+        """An unwritable log directory is reported on stderr, exiting 1."""
         system_exit = self.assertRaises(
             SystemExit,
             main,
@@ -1834,6 +1932,42 @@ registration_key = shared-secret
         )
 
     @mock.patch("sys.stderr", new_callable=StringIO)
+    def test_malformed_interval_option_exits_with_error(self, mock_stderr):
+        """A malformed typed config value names the offending option."""
+        config = self.makeFile("[client]\nping_interval = notanumber\n")
+
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--show", "-c", config],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't parse option 'ping_interval': invalid literal for int()",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    def test_malformed_option_outside_interval_bounds_exits_with_error(
+        self,
+        mock_stderr,
+    ):
+        """Typed options outside the interval warnings are validated too."""
+        config = self.makeFile("[client]\napt_update_timeout = abc\n")
+
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--show", "-c", config],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't parse option 'apt_update_timeout': "
+            "invalid literal for int()",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
     @mock.patch(
         "landscape.client.configuration.registration_sent",
         side_effect=PersistError("Broken configuration file at /x/broker.bpickle"),
@@ -1858,10 +1992,7 @@ registration_key = shared-secret
         side_effect=PersistError("Broken configuration file at /x/broker.bpickle"),
     )
     def test_corrupt_store_disable(self, mock_reg_sent, mock_stderr):
-        """
-        The registration-state read is unconditional, so a corrupt persist
-        store is reported cleanly even for --disable.
-        """
+        """The unconditional registration-state read guards --disable too."""
         system_exit = self.assertRaises(
             SystemExit,
             main,
@@ -1915,9 +2046,8 @@ registration_key = shared-secret
         mock_stderr,
     ):
         """
-        Ctrl+C during a prompt exits cleanly with a short message; aborting
-        is not an error, so nothing is written to stderr. The leading
-        newline moves the message off the prompt line.
+        Ctrl+C exits 130 with a non-error message; the leading newline
+        moves it off the prompt line.
         """
         system_exit = self.assertRaises(
             SystemExit,
@@ -1927,6 +2057,69 @@ registration_key = shared-secret
         self.assertEqual(system_exit.code, 130)
         self.assertTrue(mock_stdout.getvalue().endswith("\nAborted.\n"))
         self.assertNotIn("error:", mock_stderr.getvalue())
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch("landscape.client.configuration.ServiceConfig")
+    @mock.patch(
+        "landscape.client.configuration.input",
+        side_effect=EOFError("EOF when reading a line"),
+    )
+    def test_eof_at_registration_prompt_exits_with_error(
+        self,
+        mock_input,
+        mock_serviceconfig,
+        mock_stderr,
+    ):
+        """EOF at the final registration prompt is reported, exiting 1."""
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            [
+                "-c",
+                self.make_working_config(),
+                "--url",
+                "http://localhost:8080/message-system",
+                "--ping-url",
+                "http://localhost:8080/ping",
+                "--computer-title",
+                "probe",
+                "--account-name",
+                "probe",
+                "--registration-key",
+                "k",
+                "--http-proxy",
+                "",
+                "--https-proxy",
+                "",
+                "--access-group",
+                "",
+                "--tags",
+                "",
+            ],
+        )
+        # The setup() guard exits with a string code; this path is exit 1.
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn("error: EOF when reading a line", mock_stderr.getvalue())
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    def test_init_bootstrap_failure_exits_with_error(self, mock_stderr):
+        """An unwritable data_path during --init is reported, exiting 1."""
+        self.mock_bootstrap_tree.side_effect = PermissionError(
+            13,
+            "Permission denied",
+        )
+
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--init", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't initialize the client directories: ",
+            mock_stderr.getvalue(),
+        )
+        self.assertIn("Permission denied", mock_stderr.getvalue())
 
     def test_non_root(self):
         self.mock_getuid.return_value = 1000

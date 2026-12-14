@@ -814,8 +814,8 @@ def restart_client(config):
             if not secure_id:
                 set_secure_id(config, "registering")
             ServiceConfig.restart_landscape()
-        except ServiceConfigException as exc:
-            print_text(str(exc), error=True)
+        except (ServiceConfigException, PersistError, OSError) as e:
+            print_text(str(e), error=True)
             exit_code = 2
             if config.ok_no_register:
                 exit_code = 0
@@ -867,7 +867,11 @@ def attempt_registration(
     :returns: an exit code based on the registration result.
     """
 
-    client_info = ClientRegistrationInfo.from_identity(identity)
+    try:
+        client_info = ClientRegistrationInfo.from_identity(identity)
+    except (PersistError, OSError) as e:
+        print_text(f"couldn't read the registration state: {e}", error=True)
+        return 2
 
     for retry in range(retries):
         if retry > 0:
@@ -898,11 +902,15 @@ def attempt_registration(
         # We're finished retrying and haven't succeeded yet.
         return 2
 
-    set_secure_id(
-        config,
-        registration_info.secure_id,
-        registration_info.insecure_id,
-    )
+    try:
+        set_secure_id(
+            config,
+            registration_info.secure_id,
+            registration_info.insecure_id,
+        )
+    except (PersistError, OSError) as e:
+        print_text(f"couldn't save the registration result: {e}", error=True)
+        return 2
 
     print("Registration request sent successfully")
     restart_client(config)
@@ -1045,6 +1053,15 @@ def _main(args, print=print):  # noqa: C901
         print_text(str(error), error=True)
         sys.exit(1)
 
+    # Option values are converted lazily on read; validate up front so a
+    # malformed value fails here, naming the option.
+    for option in config._command_line_defaults:
+        try:
+            getattr(config, option)
+        except ValueError as e:
+            print_text(f"couldn't parse option {option!r}: {e}", error=True)
+            sys.exit(1)
+
     try:
         init_app_logging(
             config.log_dir,
@@ -1113,7 +1130,11 @@ def _main(args, print=print):  # noqa: C901
         )
 
     if config.init:
-        bootstrap_tree(config)
+        try:
+            bootstrap_tree(config)
+        except OSError as e:
+            print_text(f"couldn't initialize the client directories: {e}", error=True)
+            sys.exit(1)
         sys.exit(0)
 
     # Disable startup on boot and stop the client, if one is running.
@@ -1169,3 +1190,6 @@ def main(args, print=print):
     except KeyboardInterrupt:
         print_text("\nAborted.")
         sys.exit(130)
+    except EOFError as e:
+        print_text(str(e), error=True)
+        sys.exit(1)
