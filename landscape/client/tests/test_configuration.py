@@ -1219,7 +1219,10 @@ registration_key = shared-secret
     @mock.patch("landscape.client.configuration.restart_client")
     @mock.patch("landscape.client.configuration.sys.exit")
     @mock.patch("landscape.client.configuration.input")
-    @mock.patch("landscape.client.configuration.attempt_registration")
+    @mock.patch(
+        "landscape.client.configuration.attempt_registration",
+        return_value=0,
+    )
     @mock.patch("landscape.client.configuration.setup")
     def test_main_force_registration_silent(
         self,
@@ -1376,7 +1379,7 @@ registration_key = shared-secret
         mock_input,
         mock_restart_client,
     ):
-        """The failed result of register() is communicated to the user."""
+        """A failed registration exits 2 and does not restart the client."""
         exception = self.assertRaises(
             SystemExit,
             main,
@@ -1384,7 +1387,7 @@ registration_key = shared-secret
         )
         self.assertEqual(2, exception.code)
         mock_setup.assert_called_once()
-        mock_restart_client.assert_called_once()
+        mock_restart_client.assert_not_called()
         mock_register.assert_called_once()
         mock_input.assert_called_once_with(
             "\nRequest a new registration for this computer now? [Y/n]: ",
@@ -1430,9 +1433,7 @@ registration_key = shared-secret
         mock_input,
         mock_restart_client,
     ):
-        """
-        A failure result is communicated to the user even with --silent.
-        """
+        """A failed registration exits 2 and does not restart, even with --silent."""
         exception = self.assertRaises(
             SystemExit,
             main,
@@ -1440,9 +1441,35 @@ registration_key = shared-secret
         )
         self.assertEqual(2, exception.code)
         mock_setup.assert_called_once()
-        mock_restart_client.assert_called_once()
+        mock_restart_client.assert_not_called()
         mock_register.assert_called_once()
         mock_input.assert_not_called()
+
+    @mock.patch("landscape.client.configuration.ServiceConfig")
+    @mock.patch("landscape.client.configuration.input", return_value="y")
+    @mock.patch(
+        "landscape.client.configuration.attempt_registration",
+        return_value=2,
+    )
+    @mock.patch("landscape.client.configuration.setup")
+    def test_main_registration_failure_keeps_exit_2_with_ok_no_register(
+        self,
+        mock_setup,
+        mock_register,
+        mock_input,
+        mock_serviceconfig,
+    ):
+        """--ok-no-register does not mask a failed registration's exit 2."""
+        mock_serviceconfig.restart_landscape.side_effect = ServiceConfigException(
+            "Couldn't restart the Landscape client."
+        )
+
+        exception = self.assertRaises(
+            SystemExit,
+            main,
+            ["-c", self.make_working_config(), "--ok-no-register"],
+        )
+        self.assertEqual(2, exception.code)
 
     def make_working_config(self):
         data_path = self.makeFile()
@@ -1533,7 +1560,10 @@ registration_key = shared-secret
         )
 
     @mock.patch("landscape.client.configuration.input", return_value="")
-    @mock.patch("landscape.client.configuration.attempt_registration")
+    @mock.patch(
+        "landscape.client.configuration.attempt_registration",
+        return_value=0,
+    )
     @mock.patch("landscape.client.configuration.LandscapeSetupScript")
     @mock.patch("landscape.client.configuration.ServiceConfig")
     def test_register_system_exit(
@@ -1719,8 +1749,34 @@ registration_key = shared-secret
         )
 
     @mock.patch("landscape.client.configuration.restart_client")
+    @mock.patch("landscape.client.configuration.register")
+    @mock.patch("landscape.client.configuration.ClientRegistrationInfo")
+    def test_attempt_registration_does_not_restart(
+        self,
+        mock_client_info,
+        mock_register,
+        mock_restart_client,
+    ):
+        """Restart ownership is in main(); success returns 0 without restarting."""
+        mock_register.return_value = RegistrationInfo(
+            10,
+            "fake-secure-id",
+            "fake-server-uuid",
+        )
+
+        exit_code = attempt_registration(
+            mock.sentinel.identity,
+            self.get_config([]),
+        )
+        self.assertEqual(exit_code, 0)
+        mock_restart_client.assert_not_called()
+
+    @mock.patch("landscape.client.configuration.restart_client")
     @mock.patch("landscape.client.configuration.input", return_value="")
-    @mock.patch("landscape.client.configuration.attempt_registration")
+    @mock.patch(
+        "landscape.client.configuration.attempt_registration",
+        return_value=0,
+    )
     @mock.patch("landscape.client.configuration.setup")
     def test_main_with_register(
         self,
@@ -1744,7 +1800,10 @@ registration_key = shared-secret
 
     @mock.patch("landscape.client.configuration.restart_client")
     @mock.patch("landscape.client.configuration.input")
-    @mock.patch("landscape.client.configuration.attempt_registration")
+    @mock.patch(
+        "landscape.client.configuration.attempt_registration",
+        return_value=0,
+    )
     @mock.patch("landscape.client.configuration.setup")
     def test_register_silent(
         self,
@@ -1983,6 +2042,51 @@ registration_key = shared-secret
         self.assertIn(
             "error: couldn't read the registration state: "
             "Broken configuration file at /x/broker.bpickle",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.registration_sent",
+        side_effect=OSError(2, "No such file or directory"),
+    )
+    def test_unreadable_store_is_registered(self, mock_reg_sent, mock_stderr):
+        """A store that raises OSError (e.g. a race) is reported too."""
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--is-registered", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't read the registration state: ",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.actively_registered",
+        side_effect=OSError(2, "No such file or directory"),
+    )
+    @mock.patch(
+        "landscape.client.configuration.registration_sent",
+        return_value=False,
+    )
+    def test_unreadable_store_actively_registered(
+        self,
+        mock_reg_sent,
+        mock_active,
+        mock_stderr,
+    ):
+        """An OSError from the actively-registered read is reported too."""
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--actively-registered", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't read the registration state: ",
             mock_stderr.getvalue(),
         )
 

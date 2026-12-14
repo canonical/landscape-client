@@ -913,8 +913,6 @@ def attempt_registration(
         return 2
 
     print("Registration request sent successfully")
-    restart_client(config)
-
     return 0
 
 
@@ -1094,7 +1092,7 @@ def _main(args, print=print):  # noqa: C901
 
     try:
         already_registered = registration_sent(config)
-    except PersistError as e:
+    except (PersistError, OSError) as e:
         print_text(f"couldn't read the registration state: {e}", error=True)
         sys.exit(1)
 
@@ -1112,7 +1110,7 @@ def _main(args, print=print):  # noqa: C901
     if config.actively_registered:
         try:
             currently_registered = actively_registered(config)
-        except PersistError as e:
+        except (PersistError, OSError) as e:
             print_text(f"couldn't read the registration state: {e}", error=True)
             sys.exit(1)
 
@@ -1174,7 +1172,8 @@ def _main(args, print=print):  # noqa: C901
 
     if should_register:
         exit_code = attempt_registration(identity, config)
-        restart_client(config)
+        if exit_code == 0:
+            restart_client(config)
     elif config.silent:
         restart_client(config)
     else:
