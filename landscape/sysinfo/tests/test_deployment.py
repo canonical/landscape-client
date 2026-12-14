@@ -64,7 +64,10 @@ class PluginListTest(unittest.TestCase):
         with self.assertRaises(ArgumentTypeError) as ctx:
             plugin_list(plugin_string)
 
-        self.assertEqual(invalid_plugins, ctx.exception.args[0])
+        self.assertEqual(
+            f"invalid plugin(s): {', '.join(invalid_plugins)}",
+            ctx.exception.args[0],
+        )
 
 
 class DeploymentTest(ConfigTestCase, unittest.TestCase):
@@ -125,7 +128,7 @@ class DeploymentTest(ConfigTestCase, unittest.TestCase):
         self.assertEqual(2, ctx.exception.code)
         error_message = fake_stderr.getvalue()
         self.assertIn(
-            f"error: argument --sysinfo-plugins: {[fake_plugin]}",
+            f"error: argument --sysinfo-plugins: invalid plugin(s): {fake_plugin}",
             error_message,
         )
 
@@ -152,7 +155,8 @@ class DeploymentTest(ConfigTestCase, unittest.TestCase):
         self.assertEqual(2, ctx.exception.code)
         error_message = fake_stderr.getvalue()
         self.assertIn(
-            f"error: argument --exclude-sysinfo-plugins: {[fake_plugin]}",
+            f"error: argument --exclude-sysinfo-plugins: "
+            f"invalid plugin(s): {fake_plugin}",
             error_message,
         )
 
@@ -264,6 +268,33 @@ class RunTest(
             self.assertIn("System load", self.stdout.getvalue())
 
         return result.addCallback(check_result)
+
+    def test_invalid_plugin_in_config_file_exits_cleanly(self):
+        """
+        A misconfigured [sysinfo] section exits with a message instead of
+        spilling a traceback, and records the problem in the sysinfo log.
+        """
+        for option in ("sysinfo_plugins", "exclude_sysinfo_plugins"):
+            with self.subTest(option=option):
+                filename = self.makeFile(
+                    f"[sysinfo]\n{option} = FakePlugin\n",
+                )
+
+                with (
+                    self.assertRaises(SystemExit) as ctx,
+                    self.assertLogs(
+                        "landscape-sysinfo",
+                        level="ERROR",
+                    ) as logs,
+                ):
+                    run(["--config", filename])
+
+                expected_message = (
+                    f"invalid plugin(s): FakePlugin in {filename}. "
+                    f"Valid plugins: {', '.join(ALL_PLUGINS)}"
+                )
+                self.assertEqual(ctx.exception.code, f"error: {expected_message}")
+                self.assertIn(expected_message, logs.output[0])
 
     def test_plugins_called_after_reactor_starts(self):
         """
