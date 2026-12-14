@@ -45,8 +45,8 @@ from landscape.client.serviceconfig import ServiceConfigException
 from landscape.client.tests.helpers import LandscapeTest
 from landscape.lib.fetch import HTTPCodeError, TransportError
 from landscape.lib.fs import read_binary_file, read_text_file
-from landscape.lib.logging import init_app_logging
-from landscape.lib.persist import Persist
+from landscape.lib.logging import LoggingAttributeError, init_app_logging
+from landscape.lib.persist import Persist, PersistError
 from landscape.lib.testing import EnvironSaverHelper
 
 
@@ -1762,6 +1762,171 @@ registration_key = shared-secret
         main(["--disable", "-c", self.make_working_config()])
         mock_serviceconfig.set_start_on_boot.assert_called_once_with(False)
         mock_serviceconfig.stop_landscape.assert_called_once_with()
+
+    @mock.patch("landscape.client.configuration.print_text")
+    @mock.patch("landscape.client.configuration.ServiceConfig")
+    def test_disable_stop_failure(self, mock_serviceconfig, mock_print_text):
+        """
+        If the client fails to stop during --disable, an informative message
+        is printed and the script exits with a non-zero code.
+        """
+        mock_serviceconfig.stop_landscape.side_effect = ServiceConfigException(
+            "Could not stop landscape-client",
+        )
+
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--disable", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        mock_print_text.assert_any_call(
+            "couldn't disable the client: Could not stop landscape-client",
+            error=True,
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.init_app_logging",
+        side_effect=PermissionError(13, "Permission denied"),
+    )
+    def test_unwritable_log_dir_exits_with_error(
+        self,
+        mock_init_logging,
+        mock_stderr,
+    ):
+        """
+        If the log directory cannot be written (e.g. by a non-root user),
+        the problem is reported on stderr and the command exits with a
+        non-zero code instead of printing a traceback.
+        """
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--show", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn("error: couldn't initialize logging:", mock_stderr.getvalue())
+        self.assertIn("Permission denied", mock_stderr.getvalue())
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.init_app_logging",
+        side_effect=LoggingAttributeError(
+            "Unknown level 'bogus', conversion to logging code was 'Level BOGUS'"
+        ),
+    )
+    def test_unknown_log_level_exits_with_error(
+        self,
+        mock_init_logging,
+        mock_stderr,
+    ):
+        """An unknown log level is reported on stderr, exiting non-zero."""
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--log-level=bogus", "--show", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't initialize logging: Unknown level 'bogus'",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.registration_sent",
+        side_effect=PersistError("Broken configuration file at /x/broker.bpickle"),
+    )
+    def test_corrupt_store_is_registered(self, mock_reg_sent, mock_stderr):
+        """A corrupt persist store is reported, not shown as a traceback."""
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--is-registered", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't read the registration state: "
+            "Broken configuration file at /x/broker.bpickle",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.registration_sent",
+        side_effect=PersistError("Broken configuration file at /x/broker.bpickle"),
+    )
+    def test_corrupt_store_disable(self, mock_reg_sent, mock_stderr):
+        """
+        The registration-state read is unconditional, so a corrupt persist
+        store is reported cleanly even for --disable.
+        """
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--disable", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't read the registration state: "
+            "Broken configuration file at /x/broker.bpickle",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.actively_registered",
+        side_effect=PersistError("Broken configuration file at /x/broker.bpickle"),
+    )
+    @mock.patch(
+        "landscape.client.configuration.registration_sent",
+        return_value=False,
+    )
+    def test_corrupt_store_actively_registered(
+        self,
+        mock_reg_sent,
+        mock_active,
+        mock_stderr,
+    ):
+        """A corrupt persist store is reported for --actively-registered."""
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["--actively-registered", "-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 1)
+        self.assertIn(
+            "error: couldn't read the registration state: "
+            "Broken configuration file at /x/broker.bpickle",
+            mock_stderr.getvalue(),
+        )
+
+    @mock.patch("sys.stderr", new_callable=StringIO)
+    @mock.patch("sys.stdout", new_callable=StringIO)
+    @mock.patch(
+        "landscape.client.configuration.input",
+        side_effect=KeyboardInterrupt,
+    )
+    def test_keyboard_interrupt_aborts_cleanly(
+        self,
+        mock_input,
+        mock_stdout,
+        mock_stderr,
+    ):
+        """
+        Ctrl+C during a prompt exits cleanly with a short message; aborting
+        is not an error, so nothing is written to stderr. The leading
+        newline moves the message off the prompt line.
+        """
+        system_exit = self.assertRaises(
+            SystemExit,
+            main,
+            ["-c", self.make_working_config()],
+        )
+        self.assertEqual(system_exit.code, 130)
+        self.assertTrue(mock_stdout.getvalue().endswith("\nAborted.\n"))
+        self.assertNotIn("error:", mock_stderr.getvalue())
 
     def test_non_root(self):
         self.mock_getuid.return_value = 1000

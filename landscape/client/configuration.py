@@ -38,9 +38,9 @@ from landscape.client.serviceconfig import ServiceConfig, ServiceConfigException
 from landscape.lib.bootstrap import BootstrapDirectory, BootstrapList
 from landscape.lib.fetch import FetchError, fetch
 from landscape.lib.fs import create_binary_file
-from landscape.lib.logging import init_app_logging
+from landscape.lib.logging import LoggingAttributeError, init_app_logging
 from landscape.lib.network import get_fqdn
-from landscape.lib.persist import Persist
+from landscape.lib.persist import Persist, PersistError
 from landscape.lib.tag import is_valid_tag
 
 EXIT_NOT_REGISTERED = 5
@@ -1036,8 +1036,8 @@ def get_secure_id(config):
     return identity.secure_id
 
 
-def main(args, print=print):  # noqa: C901
-    """Interact with the user and the server to set up client configuration."""
+def _main(args, print=print):  # noqa: C901
+    """Body of main(); kept separate so Ctrl+C is handled in one place."""
     config = LandscapeSetupConfiguration()
     try:
         config.load(args)
@@ -1045,12 +1045,17 @@ def main(args, print=print):  # noqa: C901
         print_text(str(error), error=True)
         sys.exit(1)
 
-    init_app_logging(
-        config.log_dir,
-        config.log_level,
-        "landscape-config",
-        config.quiet or config.show or config.show_json,
-    )
+    try:
+        init_app_logging(
+            config.log_dir,
+            config.log_level,
+            "landscape-config",
+            config.quiet or config.show or config.show_json,
+        )
+    except (OSError, LoggingAttributeError) as e:
+        print_text(f"couldn't initialize logging: {e}", error=True)
+        sys.exit(1)
+
     config.warn_out_of_bounds_intervals()
     config.warn_deprecated_options()
 
@@ -1070,7 +1075,11 @@ def main(args, print=print):  # noqa: C901
         print(conf_dump)
         sys.exit(0)
 
-    already_registered = registration_sent(config)
+    try:
+        already_registered = registration_sent(config)
+    except PersistError as e:
+        print_text(f"couldn't read the registration state: {e}", error=True)
+        sys.exit(1)
 
     if config.is_registered or config.registration_sent:
         registration_status = already_registered
@@ -1084,7 +1093,11 @@ def main(args, print=print):  # noqa: C901
             sys.exit(EXIT_NOT_REGISTERED)
 
     if config.actively_registered:
-        currently_registered = actively_registered(config)
+        try:
+            currently_registered = actively_registered(config)
+        except PersistError as e:
+            print_text(f"couldn't read the registration state: {e}", error=True)
+            sys.exit(1)
 
         info_text = registration_info_text(config, currently_registered)
         print(info_text)
@@ -1105,7 +1118,11 @@ def main(args, print=print):  # noqa: C901
 
     # Disable startup on boot and stop the client, if one is running.
     if config.disable:
-        stop_client_and_disable_init_script()
+        try:
+            stop_client_and_disable_init_script()
+        except ServiceConfigException as e:
+            print_text(f"couldn't disable the client: {e}", error=True)
+            sys.exit(1)
         return
 
     # Setup client configuration.
@@ -1143,3 +1160,12 @@ def main(args, print=print):  # noqa: C901
         print("Registration skipped.")
 
     sys.exit(exit_code)
+
+
+def main(args, print=print):
+    """Interact with the user and the server to set up client configuration."""
+    try:
+        _main(args, print=print)
+    except KeyboardInterrupt:
+        print_text("\nAborted.")
+        sys.exit(130)
