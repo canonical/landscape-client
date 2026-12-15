@@ -124,6 +124,7 @@ class RegistrationHandler:
         self._fetch_async = fetch_async
         self._juju_data = None
         self._clone_secure_id = None
+        self._is_reregistration = False
 
     def should_register(self):
         id = self._identity
@@ -144,6 +145,9 @@ class RegistrationHandler:
             registration was successful or will fail with an
             RegistrationError if not.
         """
+        self._is_reregistration = self._is_reregistration or bool(
+            self._identity.secure_id
+        )
         self._identity.secure_id = None
         self._identity.insecure_id = None
         result = RegistrationResponse(self._reactor).deferred
@@ -192,7 +196,7 @@ class RegistrationHandler:
             self._reactor.fire("registration-failed", reason="unknown-account")
             return
 
-        tags = identity.tags
+        tags = None if self._is_reregistration else identity.tags
         group = identity.access_group
         registration_key = identity.registration_key
         hostagent_uid = identity.hostagent_uid
@@ -289,6 +293,7 @@ class RegistrationHandler:
 
     def _handle_unknown_id(self, message):
         cid = self._identity
+        self._is_reregistration = self._is_reregistration or bool(cid.secure_id)
         clone = message.get("clone-of")
         if clone is None:
             logging.info(

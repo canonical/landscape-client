@@ -160,6 +160,7 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         secure_id = "foo"
         self.identity.secure_id = secure_id
         self.config.computer_title = "Wu"
+        self.config.tags = "config-file-tag"
         self.mstore.set_accepted_types(["register"])
         self.mstore.set_server_api(b"3.3")  # Note this is only for later api
         self.exchanger.handle_message(
@@ -168,6 +169,19 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         self.reactor.fire("pre-exchange")
         messages = self.mstore.get_pending_messages()
         self.assertEqual(messages[0]["clone_secure_id"], secure_id)
+        self.assertIsNone(messages[0]["tags"])
+
+    def test_reregistration_omits_config_tags(self):
+        """Tags changed on the server are preserved on re-registration."""
+        self.identity.secure_id = "old-id"
+        self.config.computer_title = "Wu"
+        self.config.account_name = "account_name"
+        self.config.tags = "config-file-tag"
+        self.mstore.set_accepted_types(["register"])
+        self.exchanger.handle_message({"type": b"unknown-id"})
+        self.reactor.fire("pre-exchange")
+        messages = self.mstore.get_pending_messages()
+        self.assertIsNone(messages[0]["tags"])
 
     def test_should_register(self):
         self.mstore.set_accepted_types(["register"])
@@ -583,6 +597,29 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         self.handler.register()
         self.assertEqual(self.identity.secure_id, None)
         self.assertEqual(self.identity.insecure_id, None)
+
+    def test_forced_reregistration_omits_config_tags(self):
+        self.identity.secure_id = "old-id"
+        self.config.computer_title = "Computer Title"
+        self.config.account_name = "account_name"
+        self.config.tags = "config-file-tag"
+        self.mstore.set_accepted_types(["register"])
+        self.handler.register()
+        self.reactor.fire("pre-exchange")
+        messages = self.mstore.get_pending_messages()
+        self.assertIsNone(messages[0]["tags"])
+
+    def test_repeated_reregistration_omits_config_tags(self):
+        self.identity.secure_id = "old-id"
+        self.config.computer_title = "Computer Title"
+        self.config.account_name = "account_name"
+        self.config.tags = "config-file-tag"
+        self.mstore.set_accepted_types(["register"])
+        self.handler.register()
+        self.handler.register()
+        self.reactor.fire("pre-exchange")
+        messages = self.mstore.get_pending_messages()
+        self.assertIsNone(messages[0]["tags"])
 
     def test_register_calls_urgent_exchange(self):
         self.exchanger.exchange = mock.Mock(wraps=self.exchanger.exchange)
