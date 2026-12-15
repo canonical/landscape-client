@@ -38,9 +38,9 @@ from landscape.client.serviceconfig import ServiceConfig, ServiceConfigException
 from landscape.lib.bootstrap import BootstrapDirectory, BootstrapList
 from landscape.lib.fetch import FetchError, fetch
 from landscape.lib.fs import create_binary_file
-from landscape.lib.logging import init_app_logging
+from landscape.lib.logging import LoggingAttributeError, init_app_logging
 from landscape.lib.network import get_fqdn
-from landscape.lib.persist import Persist
+from landscape.lib.persist import Persist, PersistError
 from landscape.lib.tag import is_valid_tag
 
 EXIT_NOT_REGISTERED = 5
@@ -814,8 +814,8 @@ def restart_client(config):
             if not secure_id:
                 set_secure_id(config, "registering")
             ServiceConfig.restart_landscape()
-        except ServiceConfigException as exc:
-            print_text(str(exc), error=True)
+        except (ServiceConfigException, PersistError, OSError) as e:
+            print_text(str(e), error=True)
             exit_code = 2
             if config.ok_no_register:
                 exit_code = 0
@@ -867,7 +867,11 @@ def attempt_registration(
     :returns: an exit code based on the registration result.
     """
 
-    client_info = ClientRegistrationInfo.from_identity(identity)
+    try:
+        client_info = ClientRegistrationInfo.from_identity(identity)
+    except (PersistError, OSError) as e:
+        print_text(f"couldn't read the registration state: {e}", error=True)
+        return 2
 
     for retry in range(retries):
         if retry > 0:
@@ -898,15 +902,17 @@ def attempt_registration(
         # We're finished retrying and haven't succeeded yet.
         return 2
 
-    set_secure_id(
-        config,
-        registration_info.secure_id,
-        registration_info.insecure_id,
-    )
+    try:
+        set_secure_id(
+            config,
+            registration_info.secure_id,
+            registration_info.insecure_id,
+        )
+    except (PersistError, OSError) as e:
+        print_text(f"couldn't save the registration result: {e}", error=True)
+        return 2
 
     print("Registration request sent successfully")
-    restart_client(config)
-
     return 0
 
 
@@ -1036,8 +1042,8 @@ def get_secure_id(config):
     return identity.secure_id
 
 
-def main(args, print=print):  # noqa: C901
-    """Interact with the user and the server to set up client configuration."""
+def _main(args, print=print):  # noqa: C901
+    """Body of main(); kept separate so Ctrl+C is handled in one place."""
     config = LandscapeSetupConfiguration()
     try:
         config.load(args)
@@ -1045,12 +1051,26 @@ def main(args, print=print):  # noqa: C901
         print_text(str(error), error=True)
         sys.exit(1)
 
-    init_app_logging(
-        config.log_dir,
-        config.log_level,
-        "landscape-config",
-        config.quiet or config.show or config.show_json,
-    )
+    # Option values are converted lazily on read; validate up front so a
+    # malformed value fails here, naming the option.
+    for option in config._command_line_defaults:
+        try:
+            getattr(config, option)
+        except ValueError as e:
+            print_text(f"couldn't parse option {option!r}: {e}", error=True)
+            sys.exit(1)
+
+    try:
+        init_app_logging(
+            config.log_dir,
+            config.log_level,
+            "landscape-config",
+            config.quiet or config.show or config.show_json,
+        )
+    except (OSError, LoggingAttributeError) as e:
+        print_text(f"couldn't initialize logging: {e}", error=True)
+        sys.exit(1)
+
     config.warn_out_of_bounds_intervals()
     config.warn_deprecated_options()
 
@@ -1070,7 +1090,11 @@ def main(args, print=print):  # noqa: C901
         print(conf_dump)
         sys.exit(0)
 
-    already_registered = registration_sent(config)
+    try:
+        already_registered = registration_sent(config)
+    except (PersistError, OSError) as e:
+        print_text(f"couldn't read the registration state: {e}", error=True)
+        sys.exit(1)
 
     if config.is_registered or config.registration_sent:
         registration_status = already_registered
@@ -1084,7 +1108,11 @@ def main(args, print=print):  # noqa: C901
             sys.exit(EXIT_NOT_REGISTERED)
 
     if config.actively_registered:
-        currently_registered = actively_registered(config)
+        try:
+            currently_registered = actively_registered(config)
+        except (PersistError, OSError) as e:
+            print_text(f"couldn't read the registration state: {e}", error=True)
+            sys.exit(1)
 
         info_text = registration_info_text(config, currently_registered)
         print(info_text)
@@ -1100,12 +1128,20 @@ def main(args, print=print):  # noqa: C901
         )
 
     if config.init:
-        bootstrap_tree(config)
+        try:
+            bootstrap_tree(config)
+        except OSError as e:
+            print_text(f"couldn't initialize the client directories: {e}", error=True)
+            sys.exit(1)
         sys.exit(0)
 
     # Disable startup on boot and stop the client, if one is running.
     if config.disable:
-        stop_client_and_disable_init_script()
+        try:
+            stop_client_and_disable_init_script()
+        except ServiceConfigException as e:
+            print_text(f"couldn't disable the client: {e}", error=True)
+            sys.exit(1)
         return
 
     # Setup client configuration.
@@ -1136,10 +1172,23 @@ def main(args, print=print):  # noqa: C901
 
     if should_register:
         exit_code = attempt_registration(identity, config)
-        restart_client(config)
+        if exit_code == 0:
+            restart_client(config)
     elif config.silent:
         restart_client(config)
     else:
         print("Registration skipped.")
 
     sys.exit(exit_code)
+
+
+def main(args, print=print):
+    """Interact with the user and the server to set up client configuration."""
+    try:
+        _main(args, print=print)
+    except KeyboardInterrupt:
+        print_text("\nAborted.")
+        sys.exit(130)
+    except EOFError as e:
+        print_text(str(e), error=True)
+        sys.exit(1)
