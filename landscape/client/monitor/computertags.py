@@ -22,10 +22,24 @@ class ComputerTags(DataWatcher):
         self.args = args  # Defined to specify args in unit tests
 
     def get_data(self):
-        config = BrokerConfiguration()
-        config.load(self.args)  # Load the default or specified config
+        config = self._get_config()
+        self._persist.set(
+            "registration-destination",
+            (config.url, config.account_name),
+        )
         tags = config.tags
         if not is_valid_tag_list(tags):
             tags = None
             logging.warning("Invalid tags provided for computer-tags message.")
         return tags
+
+    def _get_config(self):
+        config = BrokerConfiguration()
+        config.load(self.args)
+        return config
+
+    def _reset(self):
+        config = self._get_config()
+        destination = (config.url, config.account_name)
+        if self._persist.get("registration-destination") != destination:
+            super()._reset()
