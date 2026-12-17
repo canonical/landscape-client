@@ -1,3 +1,14 @@
+landscape-client (27.02~beta.1-0landscape0) jammy; urgency=medium
+
+  * feat: add ssl-ca config option and deprecate ssl-public-key
+  * feat: present a client certificate for mTLS with the server
+  * feat: configure with confb
+  * Add optional urllib HTTP backend as an alternative to pycurl (LP: #2159858)
+  * fix: Add limits to interval configs
+  * fix: restrict client.conf permissions
+
+ -- Landscape Bot <landscape-server-bot@canonical.com>  Tue, 08 Dec 2026 18:18:05 +0000
+
 landscape-client (26.08.1-0landscape0) jammy; urgency=medium
 
   * fix: broker stale socket recovery
