@@ -54,7 +54,7 @@ class ClientRegistrationInfo:
             installation_request_id=identity.installation_request_id,
             hostname=get_fqdn(),
             registration_password=identity.registration_key,
-            tags=identity.tags,
+            tags=None if identity.is_reregistration else identity.tags,
             ubuntu_pro_info=json.dumps(get_ubuntu_pro_info()),
             vm_info=get_vm_info(),
             machine_id=get_namespaced_machine_id(),

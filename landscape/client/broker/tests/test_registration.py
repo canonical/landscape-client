@@ -74,6 +74,35 @@ class IdentityTest(LandscapeTest):
     def test_client_tags(self):
         self.check_config_property("tags")
 
+    def test_is_reregistration_with_server_id(self):
+        self.identity.secure_id = "old-id"
+        self.identity.registration_url = self.config.url
+        self.identity.registration_account = self.config.account_name
+        self.assertTrue(self.identity.is_reregistration)
+
+    def test_is_reregistration_with_legacy_identity(self):
+        self.identity.secure_id = "old-id"
+        self.assertFalse(self.identity.is_reregistration)
+
+    def test_is_reregistration_ignores_registering_placeholder(self):
+        self.identity.secure_id = "registering"
+        self.assertFalse(self.identity.is_reregistration)
+
+    def test_is_reregistration_recovery_survives_reload(self):
+        self.identity.recovery_required = True
+        reloaded_identity = Identity(self.config, self.persist)
+        self.assertTrue(reloaded_identity.is_reregistration)
+
+    def test_is_reregistration_requires_same_destination(self):
+        self.identity.secure_id = "old-id"
+        self.identity.registration_url = "https://old.example/message-system"
+        self.identity.registration_account = "old-account"
+        self.config.url = self.identity.registration_url
+        self.config.account_name = "old-account"
+        self.assertTrue(self.identity.is_reregistration)
+        self.config.url = "https://new.example/message-system"
+        self.assertFalse(self.identity.is_reregistration)
+
     def test_access_group(self):
         self.check_config_property("access_group")
 
@@ -90,6 +119,11 @@ class RegistrationHandlerTestBase(LandscapeTest):
         self.hostname = "ooga.local"
         self.addCleanup(setattr, socket, "getfqdn", socket.getfqdn)
         socket.getfqdn = lambda: self.hostname
+
+    def mark_registered(self):
+        self.identity.secure_id = "old-id"
+        self.identity.registration_url = self.config.url
+        self.identity.registration_account = self.config.account_name
 
 
 class RegistrationHandlerTest(RegistrationHandlerTestBase):
@@ -159,7 +193,10 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         """
         secure_id = "foo"
         self.identity.secure_id = secure_id
+        self.identity.registration_url = self.config.url
+        self.identity.registration_account = self.config.account_name
         self.config.computer_title = "Wu"
+        self.config.tags = "config-file-tag"
         self.mstore.set_accepted_types(["register"])
         self.mstore.set_server_api(b"3.3")  # Note this is only for later api
         self.exchanger.handle_message(
@@ -168,6 +205,44 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         self.reactor.fire("pre-exchange")
         messages = self.mstore.get_pending_messages()
         self.assertEqual(messages[0]["clone_secure_id"], secure_id)
+        self.assertIsNone(messages[0]["tags"])
+
+    def test_unknown_id_without_clone_sends_config_tags(self):
+        """A new computer is seeded with the configuration tags."""
+        self.config.computer_title = "Wu"
+        self.config.account_name = "account_name"
+        self.mark_registered()
+        self.config.tags = "config-file-tag"
+        self.mstore.set_accepted_types(["register"])
+        self.exchanger.handle_message({"type": b"unknown-id"})
+        self.handler._identity = Identity(self.config, self.persist)
+        self.reactor.fire("pre-exchange")
+        messages = self.mstore.get_pending_messages()
+        self.assertEqual(messages[0]["tags"], "config-file-tag")
+
+    def test_reregistration_requeues_pending_tag_changes(self):
+        self.config.computer_title = "Wu"
+        self.config.account_name = "account_name"
+        self.mark_registered()
+        self.mstore.set_accepted_types(["register", "computer-tags"])
+        self.mstore.add({"type": "computer-tags", "tags": "new-tag"})
+        self.exchanger.handle_message({"type": b"unknown-id"})
+        self.reactor.fire("pre-exchange")
+        self.assertEqual(
+            [m["type"] for m in self.mstore.get_pending_messages()],
+            ["register"],
+        )
+
+        self.exchanger.handle_message(
+            {"type": b"set-id", "id": b"new-id", "insecure-id": b"def"},
+        )
+
+        messages = self.mstore.get_pending_messages()
+        self.assertEqual(
+            [m["type"] for m in messages],
+            ["register", "computer-tags"],
+        )
+        self.assertEqual(messages[1]["tags"], "new-tag")
 
     def test_should_register(self):
         self.mstore.set_accepted_types(["register"])
@@ -583,6 +658,29 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         self.handler.register()
         self.assertEqual(self.identity.secure_id, None)
         self.assertEqual(self.identity.insecure_id, None)
+
+    def test_forced_reregistration_omits_config_tags(self):
+        self.config.computer_title = "Computer Title"
+        self.config.account_name = "account_name"
+        self.mark_registered()
+        self.config.tags = "config-file-tag"
+        self.mstore.set_accepted_types(["register"])
+        self.handler.register()
+        self.reactor.fire("pre-exchange")
+        messages = self.mstore.get_pending_messages()
+        self.assertIsNone(messages[0]["tags"])
+
+    def test_repeated_reregistration_omits_config_tags(self):
+        self.config.computer_title = "Computer Title"
+        self.config.account_name = "account_name"
+        self.mark_registered()
+        self.config.tags = "config-file-tag"
+        self.mstore.set_accepted_types(["register"])
+        self.handler.register()
+        self.handler.register()
+        self.reactor.fire("pre-exchange")
+        messages = self.mstore.get_pending_messages()
+        self.assertIsNone(messages[0]["tags"])
 
     def test_register_calls_urgent_exchange(self):
         self.exchanger.exchange = mock.Mock(wraps=self.exchanger.exchange)
