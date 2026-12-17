@@ -11,6 +11,46 @@ from landscape.client.registration import (
 from landscape.lib.fetch import HTTPCodeError, TransportError
 
 
+class ClientRegistrationInfoTestCase(TestCase):
+    def setUp(self):
+        super().setUp()
+        for function in (
+            "get_namespaced_machine_id",
+            "get_vm_info",
+            "get_container_info",
+            "get_fqdn",
+        ):
+            mock.patch(f"landscape.client.registration.{function}").start()
+        mock.patch(
+            "landscape.client.registration.get_ubuntu_pro_info",
+            return_value={},
+        ).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def make_identity(self, is_reregistration):
+        return mock.Mock(
+            access_group="",
+            account_name="testy",
+            authenticated_attach_code=None,
+            computer_title="Test Computer",
+            hostagent_uid=None,
+            installation_request_id=None,
+            is_reregistration=is_reregistration,
+            registration_key=None,
+            tags="config-file-tag",
+        )
+
+    def test_from_identity_retains_tags_for_initial_registration(self):
+        identity = self.make_identity(is_reregistration=False)
+        client_info = ClientRegistrationInfo.from_identity(identity)
+        self.assertEqual(client_info.tags, "config-file-tag")
+
+    def test_from_identity_omits_tags_for_reregistration(self):
+        identity = self.make_identity(is_reregistration=True)
+        client_info = ClientRegistrationInfo.from_identity(identity)
+        self.assertIsNone(client_info.tags)
+
+
 class RegisterTestCase(TestCase):
     """Tests for the `register` function."""
 
