@@ -3298,6 +3298,18 @@ class SetSecureIdTest(LandscapeTest):
         Persist().save.assert_called_once_with()
         Identity.assert_called_once_with(config, Persist())
         self.assertEqual(Identity().secure_id, "fancysecureid")
+        Identity().record_registration.assert_called_once_with()
+
+    @mock.patch("landscape.client.configuration.Persist")
+    @mock.patch("landscape.client.configuration.Identity")
+    def test_registering_placeholder_does_not_record_destination(
+        self,
+        Identity,
+        Persist,
+    ):
+        config = mock.Mock(data_path="/tmp/landscape")
+        set_secure_id(config, "registering")
+        Identity().record_registration.assert_not_called()
 
 
 class GetSecureIdTest(LandscapeTest):

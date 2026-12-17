@@ -1024,6 +1024,8 @@ def set_secure_id(config, new_id, insecure_id=None):
     )
     identity = Identity(config, persist)
     identity.secure_id = new_id
+    if new_id != "registering":
+        identity.record_registration()
     if insecure_id is not None:
         identity.insecure_id = insecure_id
     persist.save()

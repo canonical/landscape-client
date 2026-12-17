@@ -72,6 +72,10 @@ class Identity:
 
     secure_id = persist_property("secure-id")
     insecure_id = persist_property("insecure-id")
+    recovery_required = persist_property("recovery-required")
+    registration_url = persist_property("registration-url")
+    registration_account = persist_property("registration-account")
+    pending_computer_tags = persist_property("pending-computer-tags")
 
     computer_title = config_property("computer_title")
     account_name = config_property("account_name")
@@ -85,6 +89,37 @@ class Identity:
     def __init__(self, config, persist):
         self._config = config
         self._persist = persist.root_at("registration")
+
+    @property
+    def is_reregistration(self):
+        """Return whether tags should be retained by the current destination."""
+        if self.registration_url is None:
+            return bool(self.recovery_required)
+        destination_changed = (
+            self.registration_url != self._config.url
+            or self.registration_account != self.account_name
+        )
+        has_server_id = self.secure_id not in (None, "registering")
+        return not destination_changed and (
+            has_server_id or bool(self.recovery_required)
+        )
+
+    def clear_ids(self, retain_recovery=True):
+        """Clear IDs while retaining recovery state for the next registration.
+
+        Pass C{retain_recovery=False} when the server has no computer for the
+        current id: the next registration is fresh, so the config tags should
+        seed the new computer.
+        """
+        self.recovery_required = retain_recovery and self.is_reregistration
+        self.secure_id = None
+        self.insecure_id = None
+
+    def record_registration(self):
+        """Record the destination whose server issued the current IDs."""
+        self.registration_url = self._config.url
+        self.registration_account = self.account_name
+        self.recovery_required = False
 
 
 class RegistrationHandler:
@@ -144,8 +179,7 @@ class RegistrationHandler:
             registration was successful or will fail with an
             RegistrationError if not.
         """
-        self._identity.secure_id = None
-        self._identity.insecure_id = None
+        self._identity.clear_ids()
         result = RegistrationResponse(self._reactor).deferred
         self._exchange.exchange()
         return result
@@ -192,13 +226,20 @@ class RegistrationHandler:
             self._reactor.fire("registration-failed", reason="unknown-account")
             return
 
-        tags = identity.tags
+        tags = None if identity.is_reregistration else identity.tags
         group = identity.access_group
         registration_key = identity.registration_key
         hostagent_uid = identity.hostagent_uid
         installation_request_id = identity.installation_request_id
         authenticated_attach_code = identity.authenticated_attach_code
 
+        pending_computer_tags = list(identity.pending_computer_tags or [])
+        pending_computer_tags.extend(
+            message
+            for message in self._message_store.get_pending_messages()
+            if message["type"] == "computer-tags"
+        )
+        identity.pending_computer_tags = pending_computer_tags
         self._message_store.delete_all_messages()
 
         if not is_valid_tag_list(tags):
@@ -273,6 +314,10 @@ class RegistrationHandler:
 
         cid.secure_id = message.get("id")
         cid.insecure_id = message.get("insecure-id")
+        cid.record_registration()
+        for tag_message in cid.pending_computer_tags or []:
+            self._exchange.send(tag_message)
+        cid.pending_computer_tags = []
         logging.info(
             "Using new secure-id ending with %s for account %s.",
             cid.secure_id[-10:],
@@ -297,8 +342,7 @@ class RegistrationHandler:
         else:  # Save the secure id as the clone, and clear it so it's renewed
             logging.info(f"Client is clone of computer {clone}")
             self._clone_secure_id = cid.secure_id
-        cid.secure_id = None
-        cid.insecure_id = None
+        cid.clear_ids(retain_recovery=clone is not None)
 
 
 class RegistrationResponse:
