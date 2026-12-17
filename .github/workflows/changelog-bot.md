@@ -14,7 +14,10 @@
 # the prompt body, and the changelog PR's allowed-files.
 
 on:
-  schedule: weekly on saturday around 12:00 UTC
+  # Fires every Saturday at 15:20 UTC. The changelog bots' runs are staggered
+  # an hour apart so their shared docs pushes do not race.
+  schedule:
+    - cron: "20 15 * * 6"
   # Allow maintainers to trigger a run on demand.
   workflow_dispatch:
 
