@@ -207,8 +207,8 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         self.assertEqual(messages[0]["clone_secure_id"], secure_id)
         self.assertIsNone(messages[0]["tags"])
 
-    def test_reregistration_omits_config_tags(self):
-        """Tags changed on the server are preserved on re-registration."""
+    def test_unknown_id_without_clone_sends_config_tags(self):
+        """A new computer is seeded with the configuration tags."""
         self.config.computer_title = "Wu"
         self.config.account_name = "account_name"
         self.mark_registered()
@@ -218,7 +218,7 @@ class RegistrationHandlerTest(RegistrationHandlerTestBase):
         self.handler._identity = Identity(self.config, self.persist)
         self.reactor.fire("pre-exchange")
         messages = self.mstore.get_pending_messages()
-        self.assertIsNone(messages[0]["tags"])
+        self.assertEqual(messages[0]["tags"], "config-file-tag")
 
     def test_reregistration_requeues_pending_tag_changes(self):
         self.config.computer_title = "Wu"

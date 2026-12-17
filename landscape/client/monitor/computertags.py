@@ -39,6 +39,8 @@ class ComputerTags(DataWatcher):
         return config
 
     def _reset(self):
+        # Server tags are the source of truth, so we keep the baseline on a
+        # resync to the same server. We only reset when the destination changed.
         config = self._get_config()
         destination = (config.url, config.account_name)
         if self._persist.get("registration-destination") != destination:

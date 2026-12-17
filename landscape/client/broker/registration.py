@@ -104,9 +104,14 @@ class Identity:
             has_server_id or bool(self.recovery_required)
         )
 
-    def clear_ids(self):
-        """Clear IDs while retaining recovery state for the next registration."""
-        self.recovery_required = self.is_reregistration
+    def clear_ids(self, retain_recovery=True):
+        """Clear IDs while retaining recovery state for the next registration.
+
+        Pass C{retain_recovery=False} when the server has no computer for the
+        current id: the next registration is fresh, so the config tags should
+        seed the new computer.
+        """
+        self.recovery_required = retain_recovery and self.is_reregistration
         self.secure_id = None
         self.insecure_id = None
 
@@ -337,7 +342,7 @@ class RegistrationHandler:
         else:  # Save the secure id as the clone, and clear it so it's renewed
             logging.info(f"Client is clone of computer {clone}")
             self._clone_secure_id = cid.secure_id
-        cid.clear_ids()
+        cid.clear_ids(retain_recovery=clone is not None)
 
 
 class RegistrationResponse:
