@@ -17,10 +17,6 @@ DEB_UPGRADES = 6 << 16 | UPGRADES
 DEB_CONFLICTS = 7 << 16 | CONFLICTS
 
 
-class PackageTypeError(Exception):
-    """Raised when an unsupported package type is passed to build_skeleton."""
-
-
 class PackageSkeleton:
     section = None
     summary = None

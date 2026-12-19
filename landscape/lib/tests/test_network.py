@@ -15,7 +15,6 @@ from landscape.lib.network import (
     get_fqdn,
     get_network_interface_speed,
     get_network_traffic,
-    is_up,
 )
 
 
@@ -380,14 +379,6 @@ class NetworkInfoTest(BaseTestCase):
                 },
             ],
         )
-
-    def test_is_up(self):
-        self.assertTrue(is_up(1))
-        self.assertTrue(is_up(1 + 2 + 64 + 4096))
-        self.assertTrue(is_up(0b11111111111111))
-        self.assertFalse(is_up(0))
-        self.assertFalse(is_up(2 + 64 + 4096))
-        self.assertFalse(is_up(0b11111111111110))
 
     def test_get_filtered_if_info(self):
         def filter_tap(interface):

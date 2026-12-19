@@ -14,10 +14,6 @@ class InvalidID(Exception):
     """Raised when an invalid ID is used with reactor.cancel_call()."""
 
 
-class CallHookError(Exception):
-    """Raised when hooking on a reactor incorrectly."""
-
-
 class EventID:
     """Unique identifier for an event handler.
 
@@ -123,11 +119,6 @@ class EventHandlingReactorMixin:
             self._event_handlers[id._event_type].remove(id._pair)
         else:
             raise InvalidID(f"EventID instance expected, received {id!r}")
-
-
-class ReactorID:
-    def __init__(self, timeout):
-        self._timeout = timeout
 
 
 class EventHandlingReactor(EventHandlingReactorMixin):

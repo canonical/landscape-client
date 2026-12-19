@@ -52,10 +52,6 @@ class DaemonError(Exception):
     """One of the daemons could not be started."""
 
 
-class TimeoutError(Exception):
-    """Something took too long."""
-
-
 class ExecutableNotFoundError(Exception):
     """An executable was not found."""
 

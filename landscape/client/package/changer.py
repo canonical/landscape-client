@@ -404,12 +404,6 @@ class PackageChanger(PackageTaskHandler):
             dbus_interface="org.freedesktop.login1.Manager",
         )
 
-    def _log_reboot(self, result, minutes):
-        """Log the reboot."""
-        logging.warning(
-            f"Landscape is rebooting the system in {minutes} minutes",
-        )
-
     def _send_response(
         self,
         reboot_result,

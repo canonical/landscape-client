@@ -84,13 +84,6 @@ class SQLiteUpgradeManager(UpgradeManagerBase):
         result = cursor.fetchall()
         return {row[0] for row in result}
 
-    def get_database_version(self, cursor):
-        cursor.execute("SELECT MAX(version) FROM patch")
-        version = cursor.fetchone()[0]
-        if version:
-            return version
-        return 0
-
     def apply(self, cursor):
         """Bring the database up-to-date."""
         versions = self.get_database_versions(cursor)

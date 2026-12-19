@@ -237,16 +237,6 @@ class TwistedTestCase(TestCase):
                 f"No result expected on {deferred!r}, found {result[0]!r} instead",
             )
 
-    def assertDeferredSucceeded(self, deferred):  # noqa: N802
-        self.assertTrue(isinstance(deferred, Deferred))
-        called = []
-
-        def callback(result):
-            called.append(True)
-
-        deferred.addCallback(callback)
-        self.assertTrue(called)
-
     def assertSuccess(self, deferred, result=None):  # noqa: N802
         """
         Assert that the given C{deferred} results in the given C{result}.
@@ -434,11 +424,6 @@ def mock_counter(i=0):
     while True:
         yield i
         i += 1
-
-
-def mock_time():
-    """Generator starts at 100 and yields int timestamps that grow by one."""
-    return mock_counter(100)
 
 
 class StubProcessFactory:
@@ -787,10 +772,3 @@ class FakeReactor(EventHandlingReactorMixin):
                 self._threaded_callbacks.pop(0)()
             except Exception as e:
                 logging.exception(e)
-
-    def _hook_threaded_callbacks(self):
-        id = self.call_every(0.5, self._run_threaded_callbacks)
-        self._run_threaded_callbacks_id = id
-
-    def _unhook_threaded_callbacks(self):
-        self.cancel_call(self._run_threaded_callbacks_id)

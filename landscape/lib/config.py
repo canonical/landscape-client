@@ -26,17 +26,6 @@ def add_cli_options(parser, filename=None):
     )
 
 
-class ConfigSpecOptionParser(ArgumentParser):
-    def __init__(self, unsaved_options=None):
-        ArgumentParser.__init__(self, unsaved_options)
-
-    def add_argument(self, *args, **kwargs):
-        option = ArgumentParser.add_argument(self, *args, **kwargs)
-        print(dir(option))
-        print(option.option_strings)
-        return option
-
-
 class BaseConfiguration:
     """Base class for configuration implementations.
 

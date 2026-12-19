@@ -44,14 +44,6 @@ class AptSources(ManagerPlugin):
         """
         return spawn_process(command, args, uid=uid, gid=gid)
 
-    def _handle_process_error(self, result):
-        """
-        Turn a failed process command (code != 0) to a C{ProcessError}.
-        """
-        out, err, code = result
-        if code:
-            raise ProcessError(f"{out}\n{err}")
-
     def _handle_process_failure(self, failure):
         """
         Turn a signaled process command to a C{ProcessError}.
@@ -61,14 +53,6 @@ class AptSources(ManagerPlugin):
             raise ProcessError(f"{out}\n{err}")
         else:
             return failure
-
-    def _remove_and_continue(self, passthrough, path):
-        """
-        Remove the temporary file created for the process, and forward the
-        result.
-        """
-        os.unlink(path)
-        return passthrough
 
     def _handle_repositories(self, message):
         """
