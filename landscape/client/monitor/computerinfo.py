@@ -15,10 +15,6 @@ from landscape.lib.os_release import get_os_filename, parse_os_release
 METADATA_RETRY_MAX = 3  # Number of retries to get EC2 meta-data
 
 
-class DistributionInfoError(Exception):
-    pass
-
-
 class ComputerInfo(MonitorPlugin):
     """Plugin captures and reports basic computer information."""
 

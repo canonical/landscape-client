@@ -7,7 +7,6 @@ from datetime import datetime
 from twisted.internet.utils import getProcessOutputAndValue
 
 from landscape.lib.encoding import encode_values
-from landscape.lib.timestamp import to_timestamp
 
 
 class CommandError(Exception):
@@ -206,27 +205,6 @@ class BootTimes:
         self._filename = filename
         self._boots_newer_than = boots_newer_than
         self._shutdowns_newer_than = shutdowns_newer_than
-
-    def get_times(self):
-        reboot_times = []
-        shutdown_times = []
-        with open(self._filename, "rb") as login_info_file:
-            reader = LoginInfoReader(login_info_file)
-            self._last_boot = self._boots_newer_than
-            self._last_shutdown = self._shutdowns_newer_than
-
-            for info in reader.login_info():
-                if info.tty_device.startswith("~"):
-                    timestamp = to_timestamp(info.entry_time)
-                    if info.username == "reboot" and timestamp > self._last_boot:
-                        reboot_times.append(timestamp)
-                        self._last_boot = timestamp
-                    elif (
-                        info.username == "shutdown" and timestamp > self._last_shutdown
-                    ):
-                        shutdown_times.append(timestamp)
-                        self._last_shutdown = timestamp
-        return reboot_times, shutdown_times
 
     def get_last_boot_time(self):
         if self._last_boot is None:

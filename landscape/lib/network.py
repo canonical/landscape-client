@@ -24,15 +24,6 @@ def is_64():
     return struct.calcsize("l") == 8
 
 
-def is_up(flags):
-    """Returns C{True} if the interface is up, otherwise C{False}.
-
-    @param flags: the integer value of an interface's flags.
-    @see /usr/include/linux/if.h for the meaning of the flags.
-    """
-    return flags & 1
-
-
 def is_active(ifaddresses):
     """Checks if interface address data has an IP address
 

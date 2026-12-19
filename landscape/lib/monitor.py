@@ -63,45 +63,6 @@ class Monitor(Timer):
         self.reset()
 
 
-class BurstMonitor(Monitor):
-    """
-    A burst monitor tracks the volume pings it receives.  It goes into
-    warn mode when too many pings are received in a short period of
-    time.
-    """
-
-    def __init__(
-        self,
-        repeat_interval,
-        maximum_count,
-        event_name,
-        create_time=None,
-    ):
-        super().__init__(event_name, create_time=create_time)
-        self.repeat_interval = repeat_interval
-        self.maximum_count = maximum_count
-        self._last_times = []
-
-    def ping(self):
-        super().ping()
-        now = self.time()
-        self._last_times.append(now)
-        if (
-            self._last_times[0] - now > self.repeat_interval
-            or len(self._last_times) > self.maximum_count + 1
-        ):
-            self._last_times.pop(0)
-
-    def warn(self):
-        if not self._last_times:
-            return False
-        delta = self.time() - self._last_times[0]
-        return (
-            delta < self.repeat_interval
-            and len(self._last_times) >= self.maximum_count + 1
-        )
-
-
 class CoverageMonitor(Monitor):
     """
     A coverage monitor tracks the volume of pings received since the
@@ -162,59 +123,5 @@ class CoverageMonitor(Monitor):
             if not self.expected_count:
                 return False
             if self.percent < self.min_percent:
-                return True
-        return False
-
-
-class FrequencyMonitor(Monitor):
-    """
-    A frequency monitor tracks the number of pings received during a
-    fixed period of time.  It has normal and warn states; a warn state
-    is triggered when the minimum expected pings were not received
-    during the specified interval.  The component being monitored
-    should register a reactor event that checks the warn state of this
-    monitor every N seconds.
-    """
-
-    def __init__(
-        self,
-        repeat_interval,
-        min_frequency,
-        event_name,
-        create_time=None,
-    ):
-        super().__init__(
-            event_name,
-            create_time=create_time,
-        )
-        self.repeat_interval = repeat_interval
-        self.min_frequency = min_frequency
-        self._last_count = self._create_time()
-
-    @property
-    def expected_count(self):
-        since_ping = self._create_time() - self._last_count
-        return since_ping // self.repeat_interval
-
-    def ping(self):
-        super().ping()
-        self._last_count = self._create_time()
-
-    def log(self):
-        if self.warn():
-            logging.warning(
-                "Only %d of %d minimum expected %s events occurred in the last %s.",
-                self.count,
-                self.expected_count,
-                self.event_name,
-                format_delta(self.repeat_interval),
-            )
-        self.reset()
-
-    def warn(self):
-        if self.repeat_interval and self.min_frequency:
-            if (
-                self._create_time() - self._last_count >= self.repeat_interval
-            ) and self.count < self.min_frequency:
                 return True
         return False

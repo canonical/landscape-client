@@ -195,11 +195,3 @@ class Pinger:
         if self._call_id is not None:
             self._reactor.cancel_call(self._call_id)
             self._call_id = None
-
-
-class FakePinger:
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def start(self):
-        pass
