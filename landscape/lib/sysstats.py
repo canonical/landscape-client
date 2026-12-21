@@ -124,7 +124,12 @@ class ThermalZone:
                             break
                 else:
                     line = f.readline()
-                    self.temperature_value = int(line.strip()) / 1000.0
+                    raw_value = int(line.strip())
+                    # NVMe devices may report zero Kelvin as
+                    # -273150 millidegrees Celsius when unavailable.
+                    if raw_value == -273150:
+                        return
+                    self.temperature_value = raw_value / 1000.0
                     self.temperature_unit = "C"
                     self.temperature = (
                         f"{self.temperature_value:.1f} {self.temperature_unit}"
