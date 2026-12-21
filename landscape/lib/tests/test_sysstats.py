@@ -403,6 +403,13 @@ class GetHwmonThermalZonesTest(HwmonThermalZoneTest):
             os.path.join(self.base_path, "THM0"),
         )
 
+    def test_unavailable_nvme_temperature(self):
+        self.write_thermal_zone("THM0", "1", "-273150")
+        thermal_zones = self.get_thermal_zones()
+        self.assertEqual(len(thermal_zones), 1)
+        self.assertIsNone(thermal_zones[0].temperature)
+        self.assertIsNone(thermal_zones[0].temperature_value)
+
     def test_badly_formatted_temperature(self):
         self.write_thermal_zone("THM0", "1", "SOMETHING BAD")
         thermal_zones = self.get_thermal_zones()
