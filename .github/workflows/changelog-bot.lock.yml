@@ -128,7 +128,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@5c1d21c1cf40b05cae584d2bb5c586876d081e12 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
+        uses: github/gh-aw/actions/setup@35bed6a23e5ea5cdda8de8a1a4a1ba23a82531c5 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -141,7 +141,7 @@ jobs:
           GH_AW_INFO_ENGINE_ID: "pi"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Setup modern Node for gh-aw runtime
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - name: Mask OTLP telemetry headers
@@ -550,7 +550,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@5c1d21c1cf40b05cae584d2bb5c586876d081e12 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
+        uses: github/gh-aw/actions/setup@35bed6a23e5ea5cdda8de8a1a4a1ba23a82531c5 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -1589,7 +1589,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@5c1d21c1cf40b05cae584d2bb5c586876d081e12 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
+        uses: github/gh-aw/actions/setup@35bed6a23e5ea5cdda8de8a1a4a1ba23a82531c5 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -1980,7 +1980,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@5c1d21c1cf40b05cae584d2bb5c586876d081e12 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
+        uses: github/gh-aw/actions/setup@35bed6a23e5ea5cdda8de8a1a4a1ba23a82531c5 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
@@ -2470,7 +2470,7 @@ jobs:
     steps:
       - name: Setup Scripts
         id: setup
-        uses: github/gh-aw/actions/setup@5c1d21c1cf40b05cae584d2bb5c586876d081e12 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
+        uses: github/gh-aw/actions/setup@35bed6a23e5ea5cdda8de8a1a4a1ba23a82531c5 # 5c1d21c1cf40b05cae584d2bb5c586876d081e12
         with:
           destination: ${{ runner.temp }}/gh-aw/actions
           job-name: ${{ github.job }}
